@@ -10,7 +10,6 @@ Simulador de ciclismo indoor en el navegador, con estética de 16 bits. Conecta 
 - **Navegador:** Chrome o Edge en ordenador (o Android). Firefox y Safari no tienen Web Bluetooth; en iPhone no funciona.
 - **Rodillo:** cualquiera con Bluetooth estándar FTMS (probado con Wahoo KICKR Core). Cierra Zwift y otras apps que lo usen: solo admite una conexión.
 - **Opcional:** pulsómetro Bluetooth y mando Zwift Click (marchas virtuales).
-- **Sin rodillo:** puedes jugar con el teclado. ↑/↓ cambian la potencia, ←/→ la cadencia.
 
 ## Qué hace
 - **Modos:** rodada libre, entrenos por zonas (Z2–Z5, series de 3 a 12 min, descansos configurables), carreras contra 5 rivales y copas de 4 etapas con puntos que se guardan entre sesiones.
@@ -26,6 +25,7 @@ npm install
 npm run dev      # http://localhost:5173
 npm run build    # genera dist/
 ```
+Para desarrollar sin rodillo, abre `http://localhost:5173/#teclado` (↑/↓ potencia, ←/→ cadencia). La versión publicada exige un rodillo Bluetooth.
 Cada push a `main`/`master` se publica en GitHub Pages con `.github/workflows/pages.yml`.
 
 Estructura: `src/physics.ts` (potencia → velocidad), `src/trainer.ts` (teclado y FTMS), `src/world.ts` (escena 3D), `src/bots.ts` y `src/race.ts` (rivales y copas), `src/workouts.ts` (entrenos), `src/menu.ts` y `src/hud.ts` (interfaz), `src/fit.ts` y `src/recorder.ts` (exportación).

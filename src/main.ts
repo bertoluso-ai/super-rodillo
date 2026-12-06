@@ -43,6 +43,9 @@ let ghost: Ghost | null = null, ghostRec: number[] = [0];
 let tunedFor: (typeof RESPONSES)[keyof typeof RESPONSES] | null = null, slewed: number | null = null;
 let exportGeo: ReturnType<typeof geoAt> = null; // mapa y perfil de la ultima actividad, para el TCX
 const turbo = new Turbo(); turbo.onStart = () => toast('¡TURBO!', 2500);
+// el juego exige rodillo Bluetooth; el teclado solo para desarrollo (abrir con #teclado)
+const DEV_KEYS = location.hash === '#teclado';
+const trainerReady = () => trainer instanceof FtmsTrainer || DEV_KEYS;
 let trainer: Trainer = new KeyboardTrainer(), click: ZwiftClick | null = null;
 let hrm: HeartRateMonitor | null = null, hr = 0, hrAt = 0;
 let power = 0, cadence = 0, smoothCad = 0, speed = 0, distance = 0, elapsed = 0, crank = 0, smoothGrade = 0, gain = 0, energyJ = 0;
@@ -334,10 +337,10 @@ const ok = (text: string) => ({ text: text.toUpperCase(), ok: true }), off = (te
 await initMenu({
   profile: rider, saveProfile: () => saveProfile(rider), setRider: (id) => world.setRider(getRider(id)),
   connectTrainer, connectClick, connectHrm,
-  trainerStatus: () => (trainer instanceof FtmsTrainer ? ok(trainer.name) : off('TECLADO')),
+  trainerReady: () => trainerReady(), trainerStatus: () => (trainer instanceof FtmsTrainer ? ok(trainer.name) : off(DEV_KEYS ? 'TECLADO' : 'SIN CONECTAR')),
   clickStatus: () => (click ? ok(click.name) : off()),
   hrmStatus: () => (hrm ? ok(hrm.name) : off()),
-  start: async () => { if (app.mode === 'cup') { if (!(await startCup())) toast('Elige o crea una copa antes de salir', 3000); } else { await applyRoute(); startRide(); } },
+  start: async () => { if (!trainerReady()) { showScreen('title'); return; } if (app.mode === 'cup') { if (!(await startCup())) toast('Elige o crea una copa antes de salir', 3000); } else { await applyRoute(); startRide(); } },
   exportLast, hasActivity: () => recorder.samples.length > 0,
 });
 requestAnimationFrame(frame);

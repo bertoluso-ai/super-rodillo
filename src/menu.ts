@@ -16,7 +16,7 @@ export interface Status { text: string; ok: boolean; }
 export interface MenuHooks {
   profile: Profile; saveProfile(): void; setRider(id: string): void;
   connectTrainer(): Promise<string>; connectClick(): Promise<string>; connectHrm(): Promise<string>;
-  trainerStatus(): Status; clickStatus(): Status; hrmStatus(): Status;
+  trainerReady(): boolean; trainerStatus(): Status; clickStatus(): Status; hrmStatus(): Status;
   start(): void; exportLast(): void; hasActivity(): boolean;
 }
 
@@ -26,6 +26,7 @@ const WORLDS = [
   { n: 3, name: 'SOL', color: '#c9a63a' }, { n: 4, name: 'ALPES', color: '#5a8ee0' },
 ];
 let H: MenuHooks, routeInfo = '', tIndex = 0, screen: 'title' | 'select' = 'title';
+export const noTrainerMsg = () => navigator.bluetooth ? 'CONECTA TU RODILLO PARA JUGAR' : 'ESTE NAVEGADOR NO TIENE BLUETOOTH. USA CHROME O EDGE';
 const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
 
 export function showScreen(name: 'title' | 'select' | 'ride') {
@@ -61,7 +62,7 @@ function buildItems(): TItem[] {
     { lab: 'MANDO ZWIFT', st: () => H.clickStatus(), run: conn(() => H.connectClick()) },
     { lab: 'RESPUESTA', st: () => ({ text: RESPONSES[app.response].label, ok: true }), run: () => { app.response = RESPONSE_ORDER[(RESPONSE_ORDER.indexOf(app.response) + 1) % RESPONSE_ORDER.length]; saveApp(); $('tmsg').textContent = `RESPUESTA ${RESPONSES[app.response].label}: ${RESPONSES[app.response].desc}`.toUpperCase(); renderTitle(); } },
     { lab: 'MUSICA', st: () => ({ text: getSong() < 0 ? 'NO' : MENU_SONGS[getSong()].name, ok: getSong() >= 0 }), run: () => { const n = getSong() + 1; setSong(n >= MENU_SONGS.length ? -1 : n); renderTitle(); } },
-    { lab: 'SIGUIENTE', go: true, run: () => showScreen('select') },
+    { lab: 'SIGUIENTE', go: true, run: () => { if (H.trainerReady()) showScreen('select'); else $('tmsg').textContent = noTrainerMsg(); } },
   ];
 }
 function renderTitle() {
@@ -302,5 +303,5 @@ export async function initMenu(hooks: MenuHooks) {
   });
   routeInfo = await applyRoute();
   showScreen('title');
-  $('tmsg').textContent = navigator.bluetooth ? 'SIN RODILLO: FLECHAS = POTENCIA Y CADENCIA' : 'SIN BLUETOOTH EN ESTE NAVEGADOR: USA CHROME O EDGE PARA CONECTAR EL RODILLO. CON EL TECLADO PUEDES JUGAR (FLECHAS)';
+  $('tmsg').textContent = noTrainerMsg();
 }

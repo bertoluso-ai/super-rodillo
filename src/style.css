@@ -29,7 +29,7 @@ small { font-size: .6rem; }
 .ti:nth-child(odd) .lab { color: var(--blue); } .ti:nth-child(even) .lab { color: var(--pink); } .ti.go .lab { color: var(--yellow); }
 .ti.sel::before { content: '>'; position: absolute; left: 0; color: #fff; animation: blink .5s steps(2) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
-#tmsg { position: absolute; left: 3rem; width: 34rem; top: 23.6rem; text-align: center; font-size: .55rem; line-height: 1.5; color: #fff; text-shadow: .125rem .125rem 0 #000; min-height: 1.6rem; }
+#tmsg { position: absolute; left: 3rem; width: 34rem; top: 25rem; text-align: center; font-size: .55rem; line-height: 1.5; color: #fff; text-shadow: .125rem .125rem 0 #000; min-height: 1.6rem; }
 #tcopy { position: absolute; left: 0; right: 0; top: 27.9rem; text-align: center; font-size: .6rem; text-shadow: .125rem .125rem 0 #fff; color: #101018; }
 
 /* ---------- seleccion ---------- */
