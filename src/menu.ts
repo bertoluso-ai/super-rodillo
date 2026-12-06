@@ -61,7 +61,6 @@ function buildItems(): TItem[] {
     { lab: 'MANDO ZWIFT', st: () => H.clickStatus(), run: conn(() => H.connectClick()) },
     { lab: 'RESPUESTA', st: () => ({ text: RESPONSES[app.response].label, ok: true }), run: () => { app.response = RESPONSE_ORDER[(RESPONSE_ORDER.indexOf(app.response) + 1) % RESPONSE_ORDER.length]; saveApp(); $('tmsg').textContent = `RESPUESTA ${RESPONSES[app.response].label}: ${RESPONSES[app.response].desc}`.toUpperCase(); renderTitle(); } },
     { lab: 'MUSICA', st: () => ({ text: getSong() < 0 ? 'NO' : MENU_SONGS[getSong()].name, ok: getSong() >= 0 }), run: () => { const n = getSong() + 1; setSong(n >= MENU_SONGS.length ? -1 : n); renderTitle(); } },
-    { lab: 'EXPORTAR FIT', hidden: () => !H.hasActivity(), run: () => H.exportLast() },
     { lab: 'SIGUIENTE', go: true, run: () => showScreen('select') },
   ];
 }
