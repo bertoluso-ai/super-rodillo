@@ -1,20 +1,40 @@
-# Simulador de rodillo
+# Super Rodillo
 
-Simulador de ciclismo en el navegador (TypeScript + Vite + Three.js).
+Simulador de ciclismo indoor en el navegador, con estética de 16 bits. Conecta tu rodillo inteligente por Bluetooth y pedalea rutas, carreras, copas y entrenos estructurados.
 
-- `npm run dev` → http://localhost:5173
-- Sin rodillo: ↑/↓ potencia (±10 W), ←/→ cadencia.
-- Con rodillo inteligente: botón «Conectar rodillo Bluetooth» (FTMS, Chrome/Edge; requiere https o localhost). Lee potencia y cadencia y le envía la pendiente del recorrido.
+**Jugar:** https://bertoluso-ai.github.io/super-rodillo/
 
-## Estructura
-- `src/physics.ts` potencia → velocidad (gravedad, rodadura, aire)
-- `src/course.ts` perfil de altitud y curvas del recorrido
-- `src/trainer.ts` rodillo simulado y Bluetooth FTMS
-- `src/world.ts` escena 3D, ciclista, carretera, árboles
-- `src/main.ts` bucle principal y panel de datos
+![Carrera](public/og.png)
 
-## Estética y flujo (estilo 16 bits)
-- Pantalla interna 320×240 (4:3) escalada con píxeles nítidos; `1 rem = 8 px internos`.
-- Título (conexiones) → selección (corredor, mundo, rutina) → ruta.
-- Sprites de corredores generados por código (`src/sprites.ts`, `src/riders.ts`); colores de equipo aproximados, sin logos.
-- Fuente «Press Start 2P» (© The Press Start 2P Project Authors, SIL Open Font License 1.1) en `public/fonts/`.
+## Qué necesitas
+- **Navegador:** Chrome o Edge en ordenador (o Android). Firefox y Safari no tienen Web Bluetooth; en iPhone no funciona.
+- **Rodillo:** cualquiera con Bluetooth estándar FTMS (probado con Wahoo KICKR Core). Cierra Zwift y otras apps que lo usen: solo admite una conexión.
+- **Opcional:** pulsómetro Bluetooth y mando Zwift Click (marchas virtuales).
+- **Sin rodillo:** puedes jugar con el teclado. ↑/↓ cambian la potencia, ←/→ la cadencia.
+
+## Qué hace
+- **Modos:** rodada libre, entrenos por zonas (Z2–Z5, series de 3 a 12 min, descansos configurables), carreras contra 5 rivales y copas de 4 etapas con puntos que se guardan entre sesiones.
+- **Carrera:** rivales con personalidad (ataques, sprints, puertos), rebufo, viento, lluvia, cajas sorpresa, turbo y fantasma de tu mejor marca por ruta. El nivel de los rivales va de 70 % a 130 % de tu FTP.
+- **Rutas:** 16 recorridos propios (4 mundos × 20/30/40/50 km) generados con `scripts/gen-routes.py`. También se puede cargar un GPX.
+- **Marchas virtuales:** velocidad = cadencia × desarrollo; el rodillo ofrece la potencia que exige el terreno.
+- **Exportar:** al terminar, FIT (Strava lo reconoce como ciclismo virtual) o TCX, con mapa y perfil.
+- **Privacidad:** no hay servidor ni cuentas. Peso, FTP, copas y récords se guardan solo en tu navegador (`localStorage`).
+
+## Desarrollo
+```
+npm install
+npm run dev      # http://localhost:5173
+npm run build    # genera dist/
+```
+Cada push a `main`/`master` se publica en GitHub Pages con `.github/workflows/pages.yml`.
+
+Estructura: `src/physics.ts` (potencia → velocidad), `src/trainer.ts` (teclado y FTMS), `src/world.ts` (escena 3D), `src/bots.ts` y `src/race.ts` (rivales y copas), `src/workouts.ts` (entrenos), `src/menu.ts` y `src/hud.ts` (interfaz), `src/fit.ts` y `src/recorder.ts` (exportación).
+
+## Créditos y avisos
+- Proyecto personal, sin ánimo de lucro y **sin relación con** Zwift, Wahoo, Strava, Nintendo ni con los ciclistas, equipos u organizaciones citados. Las marcas pertenecen a sus dueños.
+- Los nombres de ciclistas reales se usan solo de forma ilustrativa; los dibujos son genéricos y los colores de equipo, aproximados, sin logos. Si eres titular de derechos y quieres que se retire algo, abre una incidencia.
+- Sprites, música y rutas son originales.
+- [three.js](https://threejs.org/) (MIT). Fuente «Press Start 2P» © The Press Start 2P Project Authors (SIL Open Font License 1.1).
+- Código bajo licencia MIT (ver `LICENSE`).
+
+Es una beta: si algo falla con tu rodillo, cuéntalo en las incidencias del repositorio indicando modelo, navegador y sistema.

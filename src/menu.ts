@@ -9,7 +9,7 @@ import { fmtTime } from './hud';
 import { RESPONSES, RESPONSE_ORDER } from './response';
 import { MENU_SONGS, getSong, setSong } from './audio';
 import { pickBotIds } from './bots';
-import { cupRoute, loadCups, newCup, getCup, deleteCup, cupDone, cupTable, CUP_WORLDS, type Cup } from './race';
+import { loadGhost, cupRoute, loadCups, newCup, getCup, deleteCup, cupDone, cupTable, CUP_WORLDS, type Cup } from './race';
 import type { Profile } from './profile';
 
 export interface Status { text: string; ok: boolean; }
@@ -139,6 +139,10 @@ function renderRoutine() {
     const bar = document.createElement('div'); bar.className = 'lvbar'; bar.title = 'nivel dentro de la zona: abajo = limite bajo, arriba = limite alto'; const fill = document.createElement('div'); fill.style.width = `${app.pos * 100}%`; bar.appendChild(fill);
     zrow.append(mk('-', step(-0.1)), bar, mk('+', step(0.1)));
     box.insertBefore(zrow, box.children[1] ?? null);
+  }
+  if (app.mode === 'free') { // fantasma: tu mejor marca en esta ruta, elegible tambien fuera de carrera
+    const g = loadGhost(app.routeId), rec = g ? fmtTime(g.time) : 'SIN MARCA';
+    box.appendChild(chipRow('FANTASMA', [{ t: `SI · ${rec}`, on: app.opts.ghost, f: () => { app.opts.ghost = true; } }, { t: 'NO', on: !app.opts.ghost, f: () => { app.opts.ghost = false; } }]));
   }
   if (app.mode === 'cup') {
     const c = getCup(app.cupId), row = document.createElement('div'); row.className = 'crow'; const l = document.createElement('i'); l.textContent = 'COPA'; row.appendChild(l);
@@ -298,4 +302,5 @@ export async function initMenu(hooks: MenuHooks) {
   });
   routeInfo = await applyRoute();
   showScreen('title');
+  $('tmsg').textContent = navigator.bluetooth ? 'SIN RODILLO: FLECHAS = POTENCIA Y CADENCIA' : 'SIN BLUETOOTH EN ESTE NAVEGADOR: USA CHROME O EDGE PARA CONECTAR EL RODILLO. CON EL TECLADO PUEDES JUGAR (FLECHAS)';
 }

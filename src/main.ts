@@ -113,7 +113,7 @@ function startRide() {
     if (o.wind) windFn = makeWind();
     rain = o.rain && Math.random() < 0.3;
   }
-  if (!workout && isFinite(len) && (!raceOn || o.ghost)) ghost = loadGhost(app.routeId);
+  if (!workout && isFinite(len) && o.ghost) ghost = loadGhost(app.routeId);
   const defs = bots.map((b) => b.def); if (ghost) defs.push(getRider(rider.rider));
   world.setBots(defs, ghost ? defs.length - 1 : -1); world.setItems(items); world.setRain(rain); $('rain').hidden = !rain;
   if (raceOn) { phase = 'countdown'; cdLeft = 3; sfx('beep'); }
