@@ -1,0 +1,6 @@
+{
+  // Cloudflare Workers (assets estaticos): publica la carpeta dist generada por `npm run build`
+  "name": "super-rodillo",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./dist" }
+}
