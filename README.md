@@ -31,8 +31,8 @@ Cada push a `main`/`master` se publica en GitHub Pages con `.github/workflows/pa
 Estructura: `src/physics.ts` (potencia → velocidad), `src/trainer.ts` (teclado y FTMS), `src/world.ts` (escena 3D), `src/bots.ts` y `src/race.ts` (rivales y copas), `src/workouts.ts` (entrenos), `src/menu.ts` y `src/hud.ts` (interfaz), `src/fit.ts` y `src/recorder.ts` (exportación).
 
 ## Créditos y avisos
-- Proyecto personal, sin ánimo de lucro y **sin relación con** Zwift, Wahoo, Strava, Nintendo ni con los ciclistas, equipos u organizaciones citados. Las marcas pertenecen a sus dueños.
-- Los nombres de ciclistas reales se usan solo de forma ilustrativa; los dibujos son genéricos y los colores de equipo, aproximados, sin logos. Si eres titular de derechos y quieres que se retire algo, abre una incidencia.
+- Proyecto personal, sin ánimo de lucro y **sin relación con** Zwift, Wahoo, Strava, Nintendo ni con ningún ciclista, equipo u organización real. Las marcas pertenecen a sus dueños.
+- Los corredores y equipos son parodias con nombres inventados (Pollaca, Bunen, Vinagres, Valpiti…), con dibujos genéricos y colores aproximados, sin logos. Si eres titular de derechos y quieres que se retire algo, abre una incidencia.
 - Sprites, música y rutas son originales.
 - [three.js](https://threejs.org/) (MIT). Fuente «Press Start 2P» © The Press Start 2P Project Authors (SIL Open Font License 1.1).
 - Código bajo licencia MIT (ver `LICENSE`).
