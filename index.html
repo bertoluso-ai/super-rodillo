@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Simulador de rodillo</title>
+  </head>
+  <body>
+    <canvas id="c"></canvas>
+    <div id="hud">
+      <div class="tile"><b id="power">0</b><span>W</span></div>
+      <div class="tile"><b id="speed">0.0</b><span>km/h</span></div>
+      <div class="tile"><b id="cad">0</b><span>rpm</span></div>
+      <div class="tile"><b id="grade">0.0</b><span>%</span></div>
+      <div class="tile"><b id="dist">0.00</b><span>km</span></div>
+      <div class="tile"><b id="time">0:00</b><span>tiempo</span></div>
+    </div>
+    <canvas id="profile" width="600" height="80"></canvas>
+    <div id="panel">
+      <button id="btn-ble">Conectar rodillo Bluetooth</button>
+      <span id="status">Modo simulado: ↑/↓ potencia, ←/→ cadencia</span>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
