@@ -143,7 +143,7 @@ function renderRoutine() {
   }
   if (app.mode === 'free') { // fantasma: tu mejor marca en esta ruta, elegible tambien fuera de carrera
     const g = loadGhost(app.routeId), rec = g ? fmtTime(g.time) : 'SIN MARCA';
-    box.appendChild(chipRow('FANTASMA', [{ t: `SI · ${rec}`, on: app.opts.ghost, f: () => { app.opts.ghost = true; } }, { t: 'NO', on: !app.opts.ghost, f: () => { app.opts.ghost = false; } }]));
+    box.appendChild(chipRow('SOMBRA', [{ t: `SI · ${rec}`, on: app.opts.ghost, f: () => { app.opts.ghost = true; } }, { t: 'NO', on: !app.opts.ghost, f: () => { app.opts.ghost = false; } }]));
   }
   if (app.mode === 'cup') {
     const c = getCup(app.cupId), row = document.createElement('div'); row.className = 'crow'; const l = document.createElement('i'); l.textContent = 'COPA'; row.appendChild(l);
