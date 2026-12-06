@@ -1,0 +1,302 @@
+// Menus: pantalla de titulo (conexiones) y seleccion (corredor, mundo, rutina). Estilo 16 bits.
+import { app, saveApp, specOf, isRace, type RaceOpts } from './state';
+import { RIDERS, getRider } from './riders';
+import { riderPortrait, riderSprite } from './sprites';
+import { ZONES, SERIES_MIN, TOTAL_MIN, REST_MIN, pctAt, buildWorkout, stepAt, type ZoneId } from './workouts';
+import { ZONE_COLORS, zoneOf } from './zones';
+import { catalog, applyRoute, setCustomGpx, routeProfile } from './routes';
+import { fmtTime } from './hud';
+import { RESPONSES, RESPONSE_ORDER } from './response';
+import { MENU_SONGS, getSong, setSong } from './audio';
+import { pickBotIds } from './bots';
+import { cupRoute, loadCups, newCup, getCup, deleteCup, cupDone, cupTable, CUP_WORLDS, type Cup } from './race';
+import type { Profile } from './profile';
+
+export interface Status { text: string; ok: boolean; }
+export interface MenuHooks {
+  profile: Profile; saveProfile(): void; setRider(id: string): void;
+  connectTrainer(): Promise<string>; connectClick(): Promise<string>; connectHrm(): Promise<string>;
+  trainerStatus(): Status; clickStatus(): Status; hrmStatus(): Status;
+  start(): void; exportLast(): void; hasActivity(): boolean;
+}
+
+const $ = (id: string) => document.getElementById(id)!;
+const WORLDS = [
+  { n: 1, name: 'PRADERA', color: '#3fa84a' }, { n: 2, name: 'OTOÑO', color: '#d8742a' },
+  { n: 3, name: 'SOL', color: '#c9a63a' }, { n: 4, name: 'ALPES', color: '#5a8ee0' },
+];
+let H: MenuHooks, routeInfo = '', tIndex = 0, screen: 'title' | 'select' = 'title';
+const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
+
+export function showScreen(name: 'title' | 'select' | 'ride') {
+  document.body.className = name; if (name !== 'ride') screen = name;
+  if (name === 'title') renderTitle(); if (name === 'select') renderSelect();
+}
+
+// =================== TITULO ===================
+function drawTitleBg() {
+  const c = $('title-bg') as HTMLCanvasElement, g = c.getContext('2d')!;
+  g.imageSmoothingEnabled = false;
+  g.fillStyle = '#f8e6a0'; g.fillRect(0, 0, 320, 240);
+  const hill = (pts: number[][]) => { g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.fillStyle = '#a8e870'; g.fill(); g.strokeStyle = '#101018'; g.lineWidth = 1; g.stroke(); };
+  hill([[0, 168], [0, 150], [30, 130], [70, 168]]); hill([[60, 168], [110, 126], [160, 168]]); hill([[150, 168], [200, 120], [250, 168]]); hill([[240, 168], [290, 134], [320, 150], [320, 168]]);
+  g.fillStyle = '#b4f080'; g.fillRect(0, 168, 320, 72); g.fillStyle = '#101018'; g.fillRect(0, 168, 320, 1);
+  g.fillStyle = '#6cb840'; for (let i = 0; i < 36; i++) { const x = (i * 97) % 316, y = 176 + ((i * 53) % 60); g.fillRect(x, y, 1, 2); g.fillRect(x + 2, y + 1, 1, 1); g.fillRect(x - 2, y + 1, 1, 1); }
+  g.strokeStyle = '#101018'; for (const [x, y] of [[30, 112], [250, 100], [292, 90]]) { g.beginPath(); g.ellipse(x, y, 7, 3, 0, 0, 7); g.stroke(); }
+  for (const [id, x] of [['coppi', 60], ['merckx', 144], ['pogacar', 228]] as const) g.drawImage(riderSprite(getRider(id), 1, 0), x, 172);
+  for (const [id, cv] of [['merckx', 'logo-l'], ['pogacar', 'logo-r']] as const) { const t = $(cv) as HTMLCanvasElement, tg = t.getContext('2d')!; tg.clearRect(0, 0, 32, 32); tg.drawImage(riderPortrait(getRider(id)), 0, 0); }
+}
+
+interface TItem { lab: string; st?: () => Status; run: () => void | Promise<void>; go?: boolean; hidden?: () => boolean; }
+let items: TItem[] = [];
+function buildItems(): TItem[] {
+  const conn = (fn: () => Promise<string>) => async () => {
+    $('tmsg').textContent = 'CONECTANDO…';
+    try { $('tmsg').textContent = (await fn()).toUpperCase(); } catch (e) { $('tmsg').textContent = ('ERROR: ' + (e as Error).message).toUpperCase(); }
+    renderTitle();
+  };
+  return [
+    { lab: 'RODILLO', st: () => H.trainerStatus(), run: conn(() => H.connectTrainer()) },
+    { lab: 'PULSOMETRO', st: () => H.hrmStatus(), run: conn(() => H.connectHrm()) },
+    { lab: 'MANDO ZWIFT', st: () => H.clickStatus(), run: conn(() => H.connectClick()) },
+    { lab: 'RESPUESTA', st: () => ({ text: RESPONSES[app.response].label, ok: true }), run: () => { app.response = RESPONSE_ORDER[(RESPONSE_ORDER.indexOf(app.response) + 1) % RESPONSE_ORDER.length]; saveApp(); $('tmsg').textContent = `RESPUESTA ${RESPONSES[app.response].label}: ${RESPONSES[app.response].desc}`.toUpperCase(); renderTitle(); } },
+    { lab: 'MUSICA', st: () => ({ text: getSong() < 0 ? 'NO' : MENU_SONGS[getSong()].name, ok: getSong() >= 0 }), run: () => { const n = getSong() + 1; setSong(n >= MENU_SONGS.length ? -1 : n); renderTitle(); } },
+    { lab: 'EXPORTAR FIT', hidden: () => !H.hasActivity(), run: () => H.exportLast() },
+    { lab: 'SIGUIENTE', go: true, run: () => showScreen('select') },
+  ];
+}
+function renderTitle() {
+  const box = $('titems'); box.replaceChildren();
+  const vis = items.filter((i) => !i.hidden?.());
+  tIndex = Math.min(tIndex, vis.length - 1);
+  vis.forEach((it, i) => {
+    const row = document.createElement('div'); row.className = 'ti' + (i === tIndex ? ' sel' : '') + (it.go ? ' go' : '');
+    const st = it.st?.(); row.innerHTML = `<span class="lab">${it.lab}</span>` + (st ? `<span class="st ${st.ok ? 'ok' : ''}">${st.text}</span>` : '');
+    row.onmouseenter = () => { if (tIndex !== i) { tIndex = i; box.querySelectorAll('.ti').forEach((e, k) => e.classList.toggle('sel', k === i)); } };
+    row.onclick = () => it.run(); box.appendChild(row);
+  });
+}
+
+// =================== SELECCION ===================
+function levels(world: number): { id: string; label: string }[] {
+  const l = catalog.filter((r) => (r.world ?? 1) === world).map((r) => ({ id: r.file, label: r.short ?? r.name.toUpperCase() }));
+  return l;
+}
+function worldOfRoute(id: string): number {
+  if (!id || id === 'custom') return 1;
+  return catalog.find((r) => r.file === id)?.world ?? 1;
+}
+async function pickRoute(id: string) {
+  app.routeId = id; saveApp(); routeInfo = 'CARGANDO…'; renderInfo(); renderLevels();
+  routeInfo = await applyRoute(); renderInfo();
+}
+function renderSelect() {
+  const p = H.profile;
+  // corredores
+  const grid = $('grid'); grid.replaceChildren();
+  RIDERS.forEach((r) => {
+    const b = document.createElement('button'); b.className = 'cell' + (r.id === p.rider ? ' sel' : '');
+    b.style.background = hex(r.jersey) + '55'; b.appendChild(riderPortrait(r)); b.onclick = () => chooseRider(r.id); grid.appendChild(b);
+  });
+  renderRiderCard();
+  ($('in-mass') as HTMLInputElement).value = String(p.massKg); ($('in-ftp') as HTMLInputElement).value = String(p.ftp);
+  // mundos
+  const w = $('worlds'); w.replaceChildren();
+  WORLDS.forEach((wd) => {
+    const b = document.createElement('button'); b.className = 'wbtn' + (wd.n === app.world ? ' sel' : ''); b.style.background = wd.color;
+    b.innerHTML = `<b>${wd.n}</b><span>${wd.name}</span>`; b.onclick = () => { app.world = wd.n; saveApp(); renderSelect(); const first = levels(wd.n)[0]; if (first && !levels(wd.n).some((l) => l.id === app.routeId)) pickRoute(first.id); }; w.appendChild(b);
+  });
+  renderLevels(); renderRoutine(); renderInfo();
+}
+function chooseRider(id: string) {
+  H.profile.rider = id; H.saveProfile(); H.setRider(id);
+  $('grid').querySelectorAll('.cell').forEach((c, i) => c.classList.toggle('sel', RIDERS[i].id === id)); renderRiderCard();
+}
+function renderRiderCard() { const r = getRider(H.profile.rider); $('rc-name').textContent = r.name; $('rc-team').textContent = `${r.team.toUpperCase()} · ${r.country}`; }
+function renderLevels() {
+  const box = $('levels'); box.replaceChildren();
+  levels(app.world).forEach((l, i) => {
+    const b = document.createElement('button'); b.className = 'lvl' + (l.id === app.routeId ? ' sel' : ''); b.innerHTML = `<span>${l.label.replace(' +', '<br>+')}</span>`; b.title = `${app.world}-${i + 1}`;
+    b.onclick = () => { if (l.id === 'custom') $('file-gpx').click(); else pickRoute(l.id); }; box.appendChild(b);
+  });
+}
+function chipRow(label: string, opts: { t: string; on: boolean; f: () => void }[]) {
+  const row = document.createElement('div'); row.className = 'crow';
+  const l = document.createElement('i'); l.textContent = label; row.appendChild(l);
+  opts.forEach((o) => { const b = document.createElement('button'); b.className = 'chip' + (o.on ? ' sel' : ''); b.textContent = o.t; b.onclick = () => { o.f(); saveApp(); renderRoutine(); renderInfo(); }; row.appendChild(b); });
+  return row;
+}
+function renderRoutine() {
+  const box = $('routine'); box.replaceChildren();
+  const mode = (m: typeof app.mode) => () => { app.mode = m; };
+  box.appendChild(chipRow('MODO', [{ t: 'LIBRE', on: app.mode === 'free', f: mode('free') }, { t: 'ENTRENO', on: app.mode === 'workout', f: mode('workout') }, { t: 'CARRERA', on: app.mode === 'race', f: mode('race') }, { t: 'COPA', on: app.mode === 'cup', f: mode('cup') }]));
+  if (app.mode === 'workout') {
+    const zrow = chipRow('ZONA', (Object.keys(ZONES) as ZoneId[]).map((z) => ({ t: ZONES[z].short, on: app.zone === z, f: () => { app.zone = z; } }))); // el nivel va en la misma fila
+    box.appendChild(chipRow('SERIE', SERIES_MIN.map((m) => ({ t: `${m}'`, on: app.seriesMin === m, f: () => { app.seriesMin = m; } }))));
+    box.appendChild(chipRow('DESC.', REST_MIN.map((m) => ({ t: m ? `${m}'` : 'AUTO', on: app.restMin === m, f: () => { app.restMin = m; } }))));
+    box.appendChild(chipRow('TOTAL', TOTAL_MIN.map((m) => ({ t: m < 60 ? `${m}'` : m % 60 === 0 ? `${m / 60}H` : `${Math.floor(m / 60)}H${m % 60}`, on: app.totalMin === m, f: () => { app.totalMin = m; } }))));
+    const step = (d: number) => () => { app.pos = Math.max(0, Math.min(1, Math.round((app.pos + d) * 100) / 100)); };
+    const mk = (t: string, f: () => void) => { const b = document.createElement('button'); b.className = 'chip'; b.textContent = t; b.onclick = () => { f(); saveApp(); renderRoutine(); renderInfo(); }; return b; };
+    const bar = document.createElement('div'); bar.className = 'lvbar'; bar.title = 'nivel dentro de la zona: abajo = limite bajo, arriba = limite alto'; const fill = document.createElement('div'); fill.style.width = `${app.pos * 100}%`; bar.appendChild(fill);
+    zrow.append(mk('-', step(-0.1)), bar, mk('+', step(0.1)));
+    box.insertBefore(zrow, box.children[1] ?? null);
+  }
+  if (app.mode === 'cup') {
+    const c = getCup(app.cupId), row = document.createElement('div'); row.className = 'crow'; const l = document.createElement('i'); l.textContent = 'COPA'; row.appendChild(l);
+    const b = document.createElement('button'); b.className = 'chip sel'; b.style.flex = '1'; b.textContent = c ? cupLabel(c) : 'ELEGIR / NUEVA COPA'; b.onclick = openCups; row.appendChild(b); box.appendChild(row);
+  }
+  if (isRace()) {
+    const row = document.createElement('div'); row.className = 'crow'; const l = document.createElement('i'); l.textContent = 'EXTRA'; row.appendChild(l);
+    const b = document.createElement('button'); b.className = 'chip sel'; b.textContent = app.mode === 'cup' ? 'AJUSTES DE CARRERA' : `~${app.opts.rivalPct}% FTP · AJUSTES`; b.style.flex = '1'; b.onclick = openOpts; row.appendChild(b); box.appendChild(row);
+  }
+}
+/** Vista previa del entrenamiento: potencia objetivo por zona a lo largo del tiempo (linea blanca = tu FTP). */
+function drawWorkoutPreview(g: CanvasRenderingContext2D, W: number, H: number) {
+  const wo = buildWorkout(specOf()), top = 1.3, usable = H - 4;
+  g.clearRect(0, 0, W, H); g.fillStyle = '#0b0b1c'; g.fillRect(0, 0, W, H);
+  for (let x = 0; x < W; x++) {
+    const st = stepAt(wo, ((x + 0.5) / W) * wo.totalS), pct = st ? st.pct : 0.4, hgt = Math.max(1, Math.round((pct / top) * usable));
+    g.fillStyle = ZONE_COLORS[zoneOf(pct) - 1]; g.fillRect(x, H - 1 - hgt, 1, hgt);
+  }
+  g.fillStyle = 'rgba(255,255,255,.5)'; g.fillRect(0, H - 1 - Math.round((1 / top) * usable), W, 1);
+  g.fillStyle = '#fff'; g.fillRect(0, 0, W, 1); g.fillRect(0, H - 1, W, 1);
+}
+/** Perfil de la ruta elegida, coloreado por pendiente. */
+async function drawProfile() {
+  const cv = $('sel-prof') as HTMLCanvasElement, g = cv.getContext('2d')!, W = cv.width, H = cv.height, id = app.routeId;
+  if (app.mode === 'workout') { drawWorkoutPreview(g, W, H); return; } // en entreno se ve el entrenamiento, no la ruta
+  g.clearRect(0, 0, W, H); const p = id ? await routeProfile(id, W) : null;
+  if (!p || id !== app.routeId) return;
+  g.clearRect(0, 0, W, H);
+  // ruta completa a lo ancho; altura con escala FIJA (600 m) para que se compare la dureza entre rutas
+  const RANGE = 600, w = W, lo = Math.min(...p.elev), colW = p.length / (w - 1);
+  g.fillStyle = '#0b0b1c'; g.fillRect(0, 0, W, H);
+  for (let x = 0; x < w; x++) {
+    const e = p.elev[Math.round((x / (w - 1)) * (p.elev.length - 1))], e0 = p.elev[Math.round(((x - 1) / (w - 1)) * (p.elev.length - 1))] ?? e;
+    const y = H - 3 - Math.round(((e - lo) / RANGE) * (H - 8)), gr = x ? ((e - e0) / colW) * 100 : 0;
+    g.fillStyle = gr > 8 ? '#e0383e' : gr > 5 ? '#f08a28' : gr > 2 ? '#f2d21b' : gr < -2 ? '#3a6fd8' : '#3fa84a';
+    g.fillRect(x, y, 1, H - y);
+  }
+  g.fillStyle = 'rgba(255,255,255,.18)'; // rejilla: cada 10 km y cada 100 m
+  for (let k = 10; k * 1000 < p.length - 500; k += 10) g.fillRect(Math.round((k * 1000 / p.length) * (W - 1)), 0, 1, H);
+  for (let m = 100; m < RANGE; m += 100) g.fillRect(0, H - 3 - Math.round((m / RANGE) * (H - 8)), W, 1);
+  g.fillStyle = '#fff'; g.fillRect(0, 0, W, 1); g.fillRect(0, H - 1, W, 1);
+}
+const OPT_ROWS: { k: keyof RaceOpts; t: string; d: string }[] = [
+  { k: 'turbo', t: 'TURBO', d: '20 s al 95 % FTP = 8 s de impulso' },
+  { k: 'draft', t: 'REBUFO', d: 'a rueda de un rival gastas menos' },
+  { k: 'attacks', t: 'ATAQUES', d: 'los rivales se escapan y hay que responder' },
+  { k: 'boxes', t: 'CAJAS', d: 'sorpresas en la carretera' },
+  { k: 'sprints', t: 'METAS Y PREMIOS', d: 'metas volantes y montaña con bonificación' },
+  { k: 'wind', t: 'VIENTO', d: 'tramos de cara y de cola' },
+  { k: 'rain', t: 'LLUVIA', d: 'a veces llueve: más rodadura' },
+  { k: 'ghost', t: 'FANTASMA', d: 'tu mejor marca en esa ruta' },
+];
+function renderOpts() {
+  const box = $('opts-body'); box.replaceChildren();
+  const rv = document.createElement('div'); rv.className = 'orow';
+  rv.innerHTML = '<i>NIVEL DE RIVALES<small>media del pelotón; cada uno varía (±6 %) y cambia de ritmo</small></i>';
+  const mk = (t: string, f: () => void, on = false) => { const b = document.createElement('button'); b.className = 'chip' + (on ? ' sel' : ''); b.textContent = t; b.onclick = () => { f(); saveApp(); renderOpts(); renderRoutine(); renderInfo(); }; return b; };
+  const set = (v: number) => () => { app.opts.rivalPct = v; };
+  const nudge = (d: number) => () => { app.opts.rivalPct = Math.max(70, Math.min(130, app.opts.rivalPct + d)); };
+  const pct = document.createElement('b'); pct.textContent = `${app.opts.rivalPct}%`;
+  if (app.mode !== 'cup') rv.append(mk('1', set(90), app.opts.rivalPct === 90), mk('2', set(100), app.opts.rivalPct === 100), mk('3', set(110), app.opts.rivalPct === 110), mk('-', nudge(-5)), pct, mk('+', nudge(5)));
+  if (app.mode === 'cup') { // el nivel lo fija cada copa al crearla
+    const c = getCup(app.cupId);
+    rv.innerHTML = `<i>NIVEL DE RIVALES<small>lo fija la copa al crearla${c ? '' : ' (aun no hay copa elegida)'}</small></i>`;
+    if (c) { const f = document.createElement('b'); f.textContent = `~${c.rivalPct}%`; f.style.width = 'auto'; rv.appendChild(f); }
+  }
+  box.appendChild(rv);
+  const sep = document.createElement('div'); sep.className = 'osep'; box.appendChild(sep);
+  for (const o of OPT_ROWS) {
+    const row = document.createElement('div'); row.className = 'orow'; row.innerHTML = `<i>${o.t}<small>${o.d}</small></i>`;
+    const on = app.opts[o.k] as boolean, b = document.createElement('button'); b.className = 'chip ' + (on ? 'on' : 'off'); b.textContent = on ? 'SI' : 'NO';
+    b.onclick = () => { (app.opts[o.k] as boolean) = !on; saveApp(); renderOpts(); }; row.appendChild(b); box.appendChild(row);
+  }
+}
+const cupLabel = (c: Cup) => `${c.km}K · ~${c.rivalPct}% · ${cupDone(c) ? 'COMPLETA' : `${c.results.length}/4`}`;
+function renderCups() {
+  const list = $('cups-list'), det = $('cups-detail'); list.replaceChildren(); det.replaceChildren();
+  const cups = loadCups().sort((a, b) => b.created - a.created);
+  if (!cups.some((c) => c.id === app.cupId)) app.cupId = cups[0]?.id ?? '';
+  if (!cups.length) list.innerHTML = '<div style="font-size:.45rem;color:#99a;padding:.4rem">SIN COPAS. PULSA NUEVA COPA PARA CREAR UNA CON EL NIVEL ELEGIDO (RUTA Y RIVALES).</div>';
+  for (const c of cups) {
+    const b = document.createElement('button'); b.className = 'cuprow' + (c.id === app.cupId ? ' sel' : '');
+    const t = cupTable(c), me = t.findIndex((x) => x.id === 'YO');
+    b.innerHTML = `<span>${cupLabel(c)}</span><em>${c.results.length ? `${me + 1}º · ${c.pts.YO ?? 0} PTS` : 'SIN EMPEZAR'}</em>`;
+    b.onclick = () => { app.cupId = c.id; saveApp(); renderCups(); renderRoutine(); renderInfo(); }; list.appendChild(b);
+  }
+  const c = getCup(app.cupId); if (!c) return;
+  const next = cupDone(c) ? 'COPA TERMINADA' : `SIGUIENTE: ${CUP_WORLDS[c.results.length]} (${c.results.length + 1}/4)`;
+  det.innerHTML = `<div class="cth"><span>${next}</span>${CUP_WORLDS.map((w) => `<span>${w.slice(0, 3)}</span>`).join('')}<span>PTS</span></div>` +
+    (cupTable(c).map((x) => `<div class="ctr${x.id === 'YO' ? ' me' : ''}"><span>${x.name}</span>${[0, 1, 2, 3].map((i) => `<span>${x.pos[i] ? x.pos[i] + 'º' : '-'}</span>`).join('')}<span>${x.pts}</span></div>`).join('') || '<div class="cth"><span>AUN NO HAY RESULTADOS</span></div>');
+}
+const nc = { km: 30, pct: 100 };
+/** Modal de nueva copa: la distancia elegida vale para las 4 etapas (una por mundo). */
+function renderCupNew() {
+  const box = $('cupnew-body'); box.replaceChildren();
+  const mk = (t: string, f: () => void, on = false) => { const b = document.createElement('button'); b.className = 'chip' + (on ? ' sel' : ''); b.textContent = t; b.onclick = () => { f(); renderCupNew(); }; return b; };
+  const d = document.createElement('div'); d.className = 'orow'; d.innerHTML = '<i>DISTANCIA DE CADA ETAPA<small>la misma en los 4 mundos</small></i>';
+  for (const km of [20, 30, 40, 50]) d.appendChild(mk(`${km} KM`, () => { nc.km = km; }, nc.km === km)); box.appendChild(d);
+  const rv = document.createElement('div'); rv.className = 'orow'; rv.innerHTML = '<i>NIVEL DE RIVALES<small>% de tu FTP (media del pelotón)</small></i>';
+  const pct = document.createElement('b'); pct.textContent = `${nc.pct}%`;
+  rv.append(mk('1', () => { nc.pct = 90; }, nc.pct === 90), mk('2', () => { nc.pct = 100; }, nc.pct === 100), mk('3', () => { nc.pct = 110; }, nc.pct === 110), mk('-', () => { nc.pct = Math.max(70, nc.pct - 5); }), pct, mk('+', () => { nc.pct = Math.min(130, nc.pct + 5); }));
+  box.appendChild(rv);
+  const sep = document.createElement('div'); sep.className = 'osep'; box.appendChild(sep);
+  CUP_WORLDS.forEach((name, i) => { const e = catalog.find((r) => r.file === cupRoute(i, nc.km)); const s = document.createElement('div'); s.className = 'stage'; s.innerHTML = `<i>${i + 1}</i><span>${name}</span><em>${e?.short ?? ''}</em>`; box.appendChild(s); });
+  const hint = document.createElement('div'); hint.className = 'cuphint'; hint.textContent = 'CORRES UNA CARRERA EN CADA MUNDO, CUANDO QUIERAS. SEGUN TU PUESTO SUMAS PUNTOS.'; box.appendChild(hint);
+}
+function openCups() { renderCups(); $('cups').hidden = false; }
+function openOpts() { renderOpts(); $('opts').hidden = false; }
+function renderInfo() {
+  drawProfile();
+  const ftp = H.profile.ftp; let work = 'RODADA LIBRE: PEDALEA A TU RITMO';
+  if (app.mode === 'workout') {
+    const w = buildWorkout(specOf()), z = ZONES[app.zone];
+    work = `${w.name.toUpperCase()}\n${Math.round(pctAt(app.zone, app.pos) * ftp)} W (${Math.round(z.lo * ftp)}-${Math.round(z.hi * ftp)}) · ${fmtTime(w.totalS)}`;
+  } else if (app.mode === 'cup') {
+    const c = getCup(app.cupId);
+    work = c ? (cupDone(c) ? `COPA ${c.km} KM COMPLETADA` : `COPA ${c.km} KM · CARRERA ${c.results.length + 1}/4: ${CUP_WORLDS[c.results.length]}\nRIVALES ~${c.rivalPct}% DE TU FTP`) : 'COPA: 4 CARRERAS, UNA POR MUNDO\nCREA UNA O ELIGE UNA EMPEZADA';
+  } else if (isRace()) work = `CARRERA\nRIVALES ~${app.opts.rivalPct}% DE TU FTP (~${Math.round(ftp * app.opts.rivalPct / 100)} W)`;
+  $('sel-info').textContent = `${routeInfo.toUpperCase()}\n${work}`;
+  ($('sel-info') as HTMLElement).style.whiteSpace = 'pre-line';
+}
+
+// =================== ARRANQUE ===================
+export async function initMenu(hooks: MenuHooks) {
+  H = hooks; items = buildItems(); drawTitleBg();
+  if (!catalog.some((r) => r.file === app.routeId) && catalog.length) app.routeId = catalog[0].file; // sin bucle de prueba ni GPX propio
+  app.world = worldOfRoute(app.routeId);
+  $('cups-close').onclick = () => { $('cups').hidden = true; saveApp(); renderRoutine(); renderInfo(); };
+  $('cups-new').onclick = () => { nc.km = nc.km || 30; nc.pct = app.opts.rivalPct; renderCupNew(); $('cupnew').hidden = false; };
+  $('cupnew-cancel').onclick = () => { $('cupnew').hidden = true; };
+  $('cupnew-ok').onclick = () => { const c = newCup(nc.km, nc.pct, pickBotIds(H.profile.rider)); app.cupId = c.id; saveApp(); $('cupnew').hidden = true; renderCups(); renderRoutine(); renderInfo(); };
+  $('cups-del').onclick = () => { if (app.cupId && confirm('¿Borrar esta copa y sus resultados?')) { deleteCup(app.cupId); app.cupId = ''; saveApp(); renderCups(); } };
+  $('opts-close').onclick = () => { $('opts').hidden = true; renderInfo(); };
+  $('b-back').onclick = () => showScreen('title'); $('b-go').onclick = () => { const c = getCup(app.cupId); if (app.mode === 'cup' && (!c || cupDone(c))) openCups(); else H.start(); };
+  for (const [id, key] of [['in-mass', 'massKg'], ['in-ftp', 'ftp']] as const) $(id).addEventListener('change', (e) => { const v = parseFloat((e.target as HTMLInputElement).value); if (v > 0) { H.profile[key] = v; H.saveProfile(); renderInfo(); } });
+  $('file-gpx').addEventListener('change', async (ev) => {
+    const f = (ev.target as HTMLInputElement).files?.[0]; if (!f) return;
+    try { setCustomGpx(await f.text(), f.name); saveApp(); routeInfo = await applyRoute(); } catch (e) { routeInfo = 'GPX: ' + (e as Error).message; }
+    (ev.target as HTMLInputElement).value = ''; renderLevels(); renderInfo();
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.target instanceof HTMLInputElement) return;
+    if (!$('cupnew').hidden) { if (e.key === 'Escape') { $('cupnew').hidden = true; e.preventDefault(); } return; }
+    if (!$('cups').hidden) { if (e.key === 'Escape' || e.key === 'Enter') { $('cups-close').click(); e.preventDefault(); } return; }
+    if (!$('opts').hidden) { if (e.key === 'Escape' || e.key === 'Enter') { $('opts').hidden = true; renderInfo(); e.preventDefault(); } return; }
+    if (screen === 'title' && document.body.className === 'title') {
+      const vis = items.filter((i) => !i.hidden?.());
+      if (e.key === 'ArrowDown') tIndex = (tIndex + 1) % vis.length; else if (e.key === 'ArrowUp') tIndex = (tIndex + vis.length - 1) % vis.length;
+      else if (e.key === 'Enter' || e.key === ' ') { vis[tIndex]?.run(); e.preventDefault(); return; } else return;
+      renderTitle(); e.preventDefault();
+    } else if (document.body.className === 'select') {
+      const i = RIDERS.findIndex((r) => r.id === H.profile.rider);
+      const mv: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -4, ArrowDown: 4 };
+      if (e.key in mv) { chooseRider(RIDERS[Math.max(0, Math.min(RIDERS.length - 1, i + mv[e.key]))].id); e.preventDefault(); }
+      else if (e.key === 'Enter') { H.start(); e.preventDefault(); } else if (e.key === 'Escape') showScreen('title');
+    }
+  });
+  routeInfo = await applyRoute();
+  showScreen('title');
+}

@@ -1,0 +1,114 @@
+[
+  {
+    "name": "Pradera · 20 km · +150 m",
+    "file": "gen-pradera-20.gpx",
+    "theme": "flanders",
+    "short": "20 KM +150M",
+    "world": 1
+  },
+  {
+    "name": "Pradera · 30 km · +200 m",
+    "file": "gen-pradera-30.gpx",
+    "theme": "flanders",
+    "short": "30 KM +200M",
+    "world": 1
+  },
+  {
+    "name": "Pradera · 40 km · +300 m",
+    "file": "gen-pradera-40.gpx",
+    "theme": "flanders",
+    "short": "40 KM +300M",
+    "world": 1
+  },
+  {
+    "name": "Pradera · 50 km · +400 m",
+    "file": "gen-pradera-50.gpx",
+    "theme": "flanders",
+    "short": "50 KM +400M",
+    "world": 1
+  },
+  {
+    "name": "Otoño · 20 km · +250 m",
+    "file": "gen-otono-20.gpx",
+    "theme": "autumn",
+    "short": "20 KM +250M",
+    "world": 2
+  },
+  {
+    "name": "Otoño · 30 km · +380 m",
+    "file": "gen-otono-30.gpx",
+    "theme": "autumn",
+    "short": "30 KM +380M",
+    "world": 2
+  },
+  {
+    "name": "Otoño · 40 km · +500 m",
+    "file": "gen-otono-40.gpx",
+    "theme": "autumn",
+    "short": "40 KM +500M",
+    "world": 2
+  },
+  {
+    "name": "Otoño · 50 km · +640 m",
+    "file": "gen-otono-50.gpx",
+    "theme": "autumn",
+    "short": "50 KM +640M",
+    "world": 2
+  },
+  {
+    "name": "Sol · 20 km · +300 m",
+    "file": "gen-sol-20.gpx",
+    "theme": "mediterranean",
+    "short": "20 KM +300M",
+    "world": 3
+  },
+  {
+    "name": "Sol · 30 km · +450 m",
+    "file": "gen-sol-30.gpx",
+    "theme": "mediterranean",
+    "short": "30 KM +450M",
+    "world": 3
+  },
+  {
+    "name": "Sol · 40 km · +600 m",
+    "file": "gen-sol-40.gpx",
+    "theme": "mediterranean",
+    "short": "40 KM +600M",
+    "world": 3
+  },
+  {
+    "name": "Sol · 50 km · +750 m",
+    "file": "gen-sol-50.gpx",
+    "theme": "mediterranean",
+    "short": "50 KM +750M",
+    "world": 3
+  },
+  {
+    "name": "Alpes · 20 km · +400 m",
+    "file": "gen-alpes-20.gpx",
+    "theme": "alpine",
+    "short": "20 KM +400M",
+    "world": 4
+  },
+  {
+    "name": "Alpes · 30 km · +600 m",
+    "file": "gen-alpes-30.gpx",
+    "theme": "alpine",
+    "short": "30 KM +600M",
+    "world": 4
+  },
+  {
+    "name": "Alpes · 40 km · +800 m",
+    "file": "gen-alpes-40.gpx",
+    "theme": "alpine",
+    "short": "40 KM +800M",
+    "world": 4
+  },
+  {
+    "name": "Alpes · 50 km · +1000 m",
+    "file": "gen-alpes-50.gpx",
+    "theme": "alpine",
+    "short": "50 KM +1000M",
+    "world": 4
+  }
+]

@@ -3,22 +3,122 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Simulador de rodillo</title>
+    <title>Super Rodillo</title>
   </head>
-  <body>
-    <canvas id="c"></canvas>
-    <div id="hud">
-      <div class="tile"><b id="power">0</b><span>W</span></div>
-      <div class="tile"><b id="speed">0.0</b><span>km/h</span></div>
-      <div class="tile"><b id="cad">0</b><span>rpm</span></div>
-      <div class="tile"><b id="grade">0.0</b><span>%</span></div>
-      <div class="tile"><b id="dist">0.00</b><span>km</span></div>
-      <div class="tile"><b id="time">0:00</b><span>tiempo</span></div>
-    </div>
-    <canvas id="profile" width="600" height="80"></canvas>
-    <div id="panel">
-      <button id="btn-ble">Conectar rodillo Bluetooth</button>
-      <span id="status">Modo simulado: ↑/↓ potencia, ←/→ cadencia</span>
+  <body class="title">
+    <div id="screen">
+      <canvas id="c"></canvas>
+
+      <!-- ============ TITULO / CONEXIONES ============ -->
+      <section id="s-title" class="scr">
+        <canvas id="title-bg" width="320" height="240"></canvas>
+        <div id="logo">
+          <canvas id="logo-l" width="32" height="32"></canvas>
+          <div class="lt"><span class="l1">SUPER</span><span class="l2">RODILLO</span></div>
+          <canvas id="logo-r" width="32" height="32"></canvas>
+        </div>
+        <div id="tmenu"><div id="titems"></div></div>
+        <div id="tmsg"></div>
+        <div id="tcopy">©2026 RODILLO RETRO</div>
+      </section>
+
+      <!-- ============ SELECCION ============ -->
+      <section id="s-select" class="scr">
+        <div id="sel-left">
+          <h2>CORREDOR</h2>
+          <div id="grid"></div>
+          <div id="rcard"><b id="rc-name"></b><span id="rc-team"></span></div>
+          <div id="prow"><label>PESO<input id="in-mass" type="number" min="40" max="150" step="0.5"></label><label>FTP<input id="in-ftp" type="number" min="50" max="500" step="1"></label></div>
+        </div>
+        <div id="sel-right">
+          <h2>MUNDO</h2>
+          <div id="worlds"></div>
+          <div id="levels"></div>
+          <h2>RUTINA</h2>
+          <div id="routine"></div>
+          <div id="sel-info"></div>
+          <canvas id="sel-prof" width="148" height="52"></canvas>
+        </div>
+        <div id="sel-bottom"><button id="b-back">ATRAS</button><button id="b-go">¡PEDALEAR!</button></div>
+        <div id="cups" hidden>
+          <div class="sheet">
+            <h2>COPAS</h2>
+            <div id="cups-list"></div>
+            <div id="cups-detail"></div>
+            <div class="sm-btns"><button id="cups-new">NUEVA COPA</button><button id="cups-del">BORRAR</button><button id="cups-close">LISTO</button></div>
+          </div>
+        </div>
+        <div id="cupnew" hidden>
+          <div class="sheet">
+            <h2>NUEVA COPA</h2>
+            <div id="cupnew-body"></div>
+            <div class="sm-btns"><button id="cupnew-ok">CREAR COPA</button><button id="cupnew-cancel">CANCELAR</button></div>
+          </div>
+        </div>
+        <div id="opts" hidden>
+          <div class="sheet">
+            <h2>OPCIONES DE CARRERA</h2>
+            <div id="opts-body"></div>
+            <div class="sm-btns"><button id="opts-close">LISTO</button></div>
+          </div>
+        </div>
+        <input id="file-gpx" type="file" accept=".gpx" hidden>
+      </section>
+
+      <!-- ============ HUD DE RUTA ============ -->
+      <div id="hud">
+        <div id="lcol">
+          <section id="h-left" class="panel">
+          <div class="pw"><b id="h-power">0</b><i>W</i><span class="pwavg"><em id="h-avg">0</em><small>W MEDIA</small></span></div>
+          <div class="zonebar" id="zonebar"></div>
+          <div class="grid2">
+            <div><b id="h-cad">0</b><small>RPM</small></div>
+            <div><b id="h-cadavg">0</b><small>RPM MEDIA</small></div>
+            <div><b id="h-hr">--</b><small>BPM</small></div>
+            <div><b id="h-hravg">--</b><small>BPM MEDIA</small></div>
+            <div><b id="h-wkg">0.0</b><small>W/KG</small></div>
+            <div><b id="h-wkgavg">0.0</b><small>W/KG MEDIA</small></div>
+            <div><b id="h-kj">0</b><small>KJ</small></div>
+            <div><b id="h-kcal">0</b><small>KCAL</small></div>
+          </div>
+        </section>
+          <section id="h-wlist" class="panel" hidden><header id="wl-title"></header><div id="wl-rows"></div></section>
+          <section id="h-race" class="panel" hidden><header id="rc-pos"></header><div id="rc-rows"></div></section>
+        </div>
+<section id="h-top" class="panel">
+          <div class="row4">
+            <div><b id="h-speed">0.0</b><small>KM/H</small></div>
+            <div><b id="h-dist">0.0</b><small>KM</small></div>
+            <div><b id="h-gain">0</b><small>M+</small></div>
+            <div><b id="h-time">0:00</b><small>TIEMPO</small></div>
+          </div>
+          <div class="prog"><i id="h-prog"></i></div>
+          <div id="w-box" hidden>
+            <div class="wb-target"><small>PEDALEA A</small><b id="wb-w">0</b><small id="wb-for"></small></div>
+            <div class="wb-right"><span id="wb-left">0:00</span><div class="wb-bar"><i id="wb-fill"></i></div><div id="wb-msg"></div></div>
+          </div>
+        </section>
+        <section id="h-map" class="panel"><canvas id="minimap" width="76" height="52"></canvas><div class="mm-foot"><span id="mm-name"></span><span id="mm-km"></span></div></section>
+        <div id="turbo" hidden><b>TURBO</b><div class="tbar"><i id="turbo-fill"></i></div></div>
+        <section id="h-gearbox" class="panel"><small>DESARROLLO</small><b id="h-gear">1/18</b><small id="h-gear-l"></small></section>
+        <div id="fx" hidden></div>
+<div id="rain" hidden></div>
+        <div id="big" hidden></div>
+        <div id="banner" hidden></div>
+        <div id="h-ctrl"><button id="b-pause">PAUSA</button><button id="b-mute">SONIDO</button><button id="b-finish">FIN</button></div>
+        <div id="toast"></div>
+      </div>
+
+      <!-- ============ RESUMEN ============ -->
+      <div id="summary" hidden>
+        <div class="sheet">
+          <h2 id="sm-title"></h2>
+          <canvas id="podium" width="160" height="72" hidden></canvas>
+          <div id="sm-rank" hidden></div>
+          <div id="sm-grid"></div>
+          <div class="sm-btns"><button id="sm-next" hidden>SIGUIENTE CARRERA</button><button id="sm-export">EXPORTAR FIT</button><button id="sm-tcx">TCX</button><button id="sm-menu">VOLVER</button></div>
+        </div>
+      </div>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

@@ -11,13 +11,21 @@ export interface RiderConfig {
 export const defaultRider: RiderConfig = { massKg: 80, cda: 0.32, crr: 0.004 };
 
 /** Avanza un paso dt (s). Devuelve la nueva velocidad (m/s). grade en fraccion (0.05 = 5 %). */
-export function stepSpeed(v: number, powerW: number, grade: number, cfg: RiderConfig, dt: number): number {
+export function stepSpeed(v: number, powerW: number, grade: number, cfg: RiderConfig, dt: number, wind = 0): number {
   const theta = Math.atan(grade);
   const vEff = Math.max(v, 1); // evita division por cero al arrancar
   const fDrive = powerW / vEff;
   const fGrav = cfg.massKg * G * Math.sin(theta);
   const fRoll = cfg.crr * cfg.massKg * G * Math.cos(theta);
-  const fAero = 0.5 * RHO * cfg.cda * v * v;
+  const va = v + wind; // viento de cara (+) o de cola (-), m/s
+  const fAero = 0.5 * RHO * cfg.cda * va * Math.abs(va);
   const a = (fDrive - fGrav - fRoll - fAero) / cfg.massKg;
   return Math.max(0, v + a * dt);
+}
+
+/** Potencia (W) que hay que aportar para mantener la velocidad v (m/s) en esa pendiente. */
+export function powerRequired(v: number, grade: number, cfg: RiderConfig, wind = 0): number {
+  const theta = Math.atan(grade);
+  const f = cfg.massKg * G * Math.sin(theta) + cfg.crr * cfg.massKg * G * Math.cos(theta) + 0.5 * RHO * cfg.cda * (v + wind) * Math.abs(v + wind);
+  return Math.max(0, f * v);
 }

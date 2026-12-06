@@ -1,57 +1,344 @@
 import './style.css';
 import { World } from './world';
-import { defaultRider, stepSpeed } from './physics';
-import { elevation, gradeAt } from './course';
+import { stepSpeed, powerRequired } from './physics';
+import { loadProfile, saveProfile } from './profile';
+import { getRider } from './riders';
+import { Recorder } from './recorder';
+import { buildWorkout, stepAt, type Workout } from './workouts';
+import { elevation, gradeAt, getCourse, geoAt } from './course';
+import { Drivetrain } from './gears';
+import { ZwiftClick } from './zwiftclick';
+import { HeartRateMonitor } from './hrm';
 import { FtmsTrainer, KeyboardTrainer, type Trainer } from './trainer';
+import { app, specOf, isRace } from './state';
+import { makeBots, pickBotIds, stepBot, type Bot } from './bots';
+import { buildCheckpoints, BONUS_M, buildItems, rollPrize, PRIZES, makeWind, loadGhost, saveGhost, ghostAt, CUP_WORLDS, cupRoute, getCup, cupDone, cupTable, recordCupRace, type Checkpoint, type Item, type Ghost, type Cup } from './race';
+import { RESPONSES, cadenceTc } from './response';
+import { music, sfx, toggleMute, isMuted, unlockAudio } from './audio';
+import { riderPortrait } from './sprites';
+import { Turbo } from './powerup';
+import { applyRoute, loadCatalog } from './routes';
+import { initMenu, showScreen } from './menu';
+import { initHud, resetHud, updateHud, fmtTime, type WorkoutHud, updateRace, hideRace, updateTurbo, updateFx, bigText, type RaceRow } from './hud';
 
 const $ = (id: string) => document.getElementById(id)!;
 const world = new World($('c') as HTMLCanvasElement);
-const profile = ($('profile') as HTMLCanvasElement).getContext('2d')!;
+const rider = loadProfile();
+const recorder = new Recorder();
+const drive = new Drivetrain();
+world.setRider(getRider(rider.rider));
 
-let trainer: Trainer = new KeyboardTrainer();
-let power = 0, cadence = 0, speed = 0, distance = 0, elapsed = 0, crank = 0, smoothGrade = 0;
-function bind(t: Trainer) { trainer = t; t.onData = (d) => { power = d.powerW; cadence = d.cadenceRpm; }; }
+type Phase = 'ready' | 'countdown' | 'running' | 'paused' | 'done';
+let screen: 'menu' | 'ride' = 'menu', phase: Phase = 'ready';
+
+// Pantalla interna 320x240 (4:3): 1 rem = 8 px internos, escalado al maximo que cabe.
+const fit = () => { const u = Math.min(window.innerWidth / 320, window.innerHeight / 240); document.documentElement.style.fontSize = `${u * 8}px`; };
+window.addEventListener('resize', fit); fit();
+let workout: Workout | null = null, wTime = 0;
+let effSpeed = 0;
+let bots: Bot[] = [], raceLen = 0, raceOn = false, finalRank = 0;
+let cup: Cup | null = null, cdLeft = 0, goUntil = 0, drafting = 0, rain = false, isRecord = false;
+let checkpoints: Checkpoint[] = [], items: Item[] = [], windFn: (d: number) => number = () => 0;
+let ghost: Ghost | null = null, ghostRec: number[] = [0];
+let tunedFor: (typeof RESPONSES)[keyof typeof RESPONSES] | null = null, slewed: number | null = null;
+let exportGeo: ReturnType<typeof geoAt> = null; // mapa y perfil de la ultima actividad, para el TCX
+const turbo = new Turbo(); turbo.onStart = () => toast('¡TURBO!', 2500);
+let trainer: Trainer = new KeyboardTrainer(), click: ZwiftClick | null = null;
+let hrm: HeartRateMonitor | null = null, hr = 0, hrAt = 0;
+let power = 0, cadence = 0, smoothCad = 0, speed = 0, distance = 0, elapsed = 0, crank = 0, smoothGrade = 0, gain = 0, energyJ = 0;
+const bind = (t: Trainer) => { trainer = t; tunedFor = null; t.onData = (d) => { power = d.powerW; cadence = d.cadenceRpm; }; };
 bind(trainer);
 
-$('btn-ble').addEventListener('click', async () => {
-  if (!navigator.bluetooth) { $('status').textContent = 'Este navegador no soporta Web Bluetooth (usa Chrome o Edge)'; return; }
-  try {
-    const t = await FtmsTrainer.connect();
-    trainer.disconnect(); bind(t);
-    $('status').textContent = `Conectado: ${t.name}`;
-  } catch (e) { $('status').textContent = 'No se pudo conectar: ' + (e as Error).message; }
+let toastTimer = 0;
+function toast(text: string, ms = 4000) { const t = $('toast'); t.textContent = text; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = window.setTimeout(() => t.classList.remove('show'), ms); }
+
+function shift(dir: 1 | -1) {
+  const before = drive.gear; drive.shift(dir);
+  if (screen === 'ride' && drive.gear !== before) toast(`Marcha ${drive.gear}/${drive.count} · ${drive.label}`, 1500);
+}
+
+// ---------------- conexiones ----------------
+async function connectTrainer() {
+  if (!navigator.bluetooth) throw new Error('este navegador no soporta Web Bluetooth (usa Chrome o Edge)');
+  const t = await FtmsTrainer.connect();
+  trainer.disconnect(); bind(t);
+  t.onDisconnect = () => { toast('Rodillo desconectado: vuelve a conectarlo desde el menú', 6000); trainer = new KeyboardTrainer(); bind(trainer); };
+  return `Conectado: ${t.name}${t.controllable ? '' : ' (solo lectura: sin control de resistencia)'}`;
+}
+async function connectClick() {
+  if (!navigator.bluetooth) throw new Error('este navegador no soporta Web Bluetooth (usa Chrome o Edge)');
+  click?.disconnect();
+  click = await ZwiftClick.connect();
+  click.onShift = shift;
+  click.onRaw = (hex) => { if (screen === 'menu') $('tmsg').textContent = `CLICK: ${hex}`.toUpperCase(); };
+  return `Conectado: ${click.name}`;
+}
+async function connectHrm() {
+  if (!navigator.bluetooth) throw new Error('este navegador no soporta Web Bluetooth (usa Chrome o Edge)');
+  hrm?.disconnect();
+  const h = await HeartRateMonitor.connect();
+  h.onBpm = (b) => { hr = b; hrAt = performance.now(); };
+  h.onDisconnect = () => { hr = 0; if (hrm === h) { hrm = null; toast('Pulsómetro desconectado', 5000); } };
+  hrm = h;
+  return `Conectado: ${h.name}`;
+}
+window.addEventListener('keydown', (e) => {
+  if (e.target instanceof HTMLInputElement) return;
+  if (e.key === '+' || e.key === 'PageUp') shift(1);
+  if (e.key === '-' || e.key === 'PageDown') shift(-1);
+  if (screen === 'ride' && (e.code === 'Space' || e.key === 'Escape')) { e.preventDefault(); togglePause(); }
 });
 
-function drawProfile() {
-  const w = 600, h = 80, span = 4000, ctx = profile;
-  ctx.clearRect(0, 0, w, h);
-  const pts: number[] = []; let lo = Infinity, hi = -Infinity;
-  for (let i = 0; i <= 100; i++) { const e = elevation(distance + (i / 100) * span - 400); pts.push(e); lo = Math.min(lo, e); hi = Math.max(hi, e); }
-  ctx.beginPath(); ctx.moveTo(0, h);
-  pts.forEach((e, i) => ctx.lineTo((i / 100) * w, h - 6 - ((e - lo) / (hi - lo || 1)) * (h - 18)));
-  ctx.lineTo(w, h); ctx.closePath(); ctx.fillStyle = 'rgba(255,106,26,.75)'; ctx.fill();
-  ctx.fillStyle = '#fff'; ctx.fillRect((400 / span) * w - 1, 0, 2, h);
+// ---------------- sesion ----------------
+function resetSession() {
+  recorder.clear(); resetHud();
+  speed = distance = elapsed = wTime = gain = energyJ = 0; smoothCad = 0; phase = 'ready';
+  trainer.setTargetPower(null); turbo.reset(); world.setBoost(false);
+  cdLeft = 0; drafting = 0; isRecord = false; ghostRec = [0]; effSpeed = 0; bigText('');
 }
+function currentWorkout(): Workout | null {
+  if (app.mode !== 'workout') return null;
+  return buildWorkout(specOf());
+}
+function startRide() {
+  exportGeo = geoAt(getCourse()); workout = currentWorkout(); resetSession(); screen = 'ride'; showScreen('ride'); music('race');
+  const o = app.opts, len = getCourse().length;
+  raceOn = isRace(); finalRank = 0; bots = []; raceLen = 0; checkpoints = []; items = []; windFn = () => 0; rain = false; ghost = null; hideRace(); updateFx([]);
+  if (raceOn) {
+    raceLen = isFinite(len) ? len : 20000; // la carrera mide lo que la ruta
+    const inCup = app.mode === 'cup' && cup, ids = inCup ? cup!.botIds : pickBotIds(rider.rider), pct = inCup ? cup!.rivalPct : o.rivalPct;
+    bots = makeBots(ids, rider.ftp * (pct / 100), rider.massKg, rider.cda, rider.crr);
+    if (o.sprints) checkpoints = buildCheckpoints(raceLen);
+    if (o.boxes) items = buildItems(raceLen);
+    if (o.wind) windFn = makeWind();
+    rain = o.rain && Math.random() < 0.3;
+  }
+  if (!workout && isFinite(len) && (!raceOn || o.ghost)) ghost = loadGhost(app.routeId);
+  const defs = bots.map((b) => b.def); if (ghost) defs.push(getRider(rider.rider));
+  world.setBots(defs, ghost ? defs.length - 1 : -1); world.setItems(items); world.setRain(rain); $('rain').hidden = !rain;
+  if (raceOn) { phase = 'countdown'; cdLeft = 3; sfx('beep'); }
+  $('summary').hidden = true; $('b-pause').textContent = 'PAUSA';
+}
+/** Copa guardada: corre la siguiente carrera pendiente (una por mundo). Falso si no hay copa valida. */
+async function startCup(): Promise<boolean> {
+  const c = getCup(app.cupId); if (!c || cupDone(c)) return false;
+  cup = c; app.routeId = cupRoute(c.results.length, c.km); await applyRoute(); startRide(); return true;
+}
+function toMenu() {
+  trainer.setTargetPower(null); screen = 'menu'; $('summary').hidden = true; bigText(''); updateFx([]); $('rain').hidden = true; world.setRain(false); music('menu'); showScreen('select');
+}
+function togglePause() {
+  if (phase === 'countdown' || phase === 'done') return;
+  if (phase === 'running') phase = 'paused'; else if (phase === 'paused' || phase === 'ready') phase = 'running';
+  $('b-pause').textContent = phase === 'paused' ? 'SIGUE' : 'PAUSA';
+}
+interface Row { name: string; d: number; gap: string; me: boolean; t: number; }
+/** Clasificacion actual: distancia recorrida y diferencia en segundos respecto a ti. */
+function standings(): Row[] {
+  const v = Math.max(speed, 4);
+  const all: Row[] = [{ name: 'YO', d: distance, gap: '', me: true, t: elapsed }, ...bots.map((b) => ({ name: b.def.name, d: b.d, gap: '', me: false, t: b.finishT ?? elapsed + (raceLen - b.d) / Math.max(b.v, 3) }))];
+  all.sort((a, b) => b.d - a.d);
+  for (const x of all) if (!x.me) { const s = Math.round((x.d - distance) / v); x.gap = (s > 0 ? '+' : s < 0 ? '-' : '') + Math.abs(s) + 'S'; }
+  return all;
+}
+function finish(title: string) {
+  if (phase === 'done') return;
+  phase = 'done'; trainer.setTargetPower(null);
+  const s = recorder.stats(), cad = recorder.samples.length ? recorder.samples.reduce((a, x) => a + x.cadenceRpm, 0) / recorder.samples.length : 0;
+  const hrs = recorder.samples.map((x) => x.hr).filter((v) => v > 0);
+  $('sm-title').textContent = title;
+  const cell = (v: string, l: string) => `<div><b>${v}</b><small>${l}</small></div>`;
+  $('sm-grid').innerHTML = cell(fmtTime(s.seconds), 'Tiempo') + cell((s.distanceM / 1000).toFixed(1) + ' km', 'Distancia') + cell(Math.round(gain) + ' m', 'Desnivel +') +
+    cell(Math.round(s.avgPower) + ' W', 'Potencia media') + cell(s.maxPower + ' W', 'Potencia máx.') + cell(Math.round(energyJ / 1000) + ' kJ', 'Trabajo') +
+    cell(Math.round(cad) + ' rpm', 'Cadencia media') + (hrs.length ? cell(Math.round(hrs.reduce((a, x) => a + x, 0) / hrs.length) + ' bpm', 'Pulso medio') + cell(Math.max(...hrs) + ' bpm', 'Pulso máx.') : '') + cell((s.avgPower / rider.massKg).toFixed(2), 'W/kg medio') + cell(s.seconds > 1 ? ((s.distanceM / s.seconds) * 3.6).toFixed(1) + ' km/h' : '—', 'Vel. media');
+  ($('sm-export') as HTMLButtonElement).disabled = ($('sm-tcx') as HTMLButtonElement).disabled = !recorder.samples.length;
+  const rk = $('sm-rank'), pod = $('podium') as HTMLCanvasElement, next = $('sm-next') as HTMLButtonElement;
+  rk.hidden = !raceOn; pod.hidden = !raceOn; next.hidden = true;
+  if (!raceOn) sfx('finish');
+  if (raceOn) {
+    const finished = distance >= raceLen - 5; // si abandonas quedas ultimo, sin tiempo
+    const me = { id: 'YO', name: 'YO', def: getRider(rider.rider), t: finished ? elapsed : Infinity };
+    const rows = [me, ...bots.map((b) => ({ id: b.def.id, name: b.def.name, def: b.def, t: b.finishT ?? elapsed + (raceLen - b.d) / Math.max(b.v, 3) }))].sort((a, b) => a.t - b.t);
+    finalRank = rows.findIndex((x) => x.id === 'YO') + 1;
+    drawPodium(pod, rows.slice(0, 3).map((x) => x.def));
+    if (finished) sfx('finish');
+    if (cup) {
+      const done = finished; // si abandonas, no puntua y se repite
+      if (done) recordCupRace(cup, rows.map((x) => ({ id: x.id, name: x.name, t: x.t })));
+      const table = cupTable(cup), last = cupDone(cup);
+      $('sm-title').textContent = !done ? 'CARRERA ABANDONADA · SE REPITE' : last ? (table[0].id === 'YO' ? '¡CAMPEON DE LA COPA!' : `COPA FINAL · ${table.findIndex((x) => x.id === 'YO') + 1}º`) : `${CUP_WORLDS[cup.results.length - 1]} · ${finalRank}º DE ${rows.length}`;
+      rk.innerHTML = `<div style="grid-column:span 2;color:#9ad">CARRERA ${cup.results.length}/4 · CLASIFICACION GENERAL</div>` + table.map((x, i) => `<div class="${x.id === 'YO' ? 'me' : ''}">${i + 1}. ${x.name} ${x.pts} PTS</div>`).join('');
+      next.hidden = !done || last;
+    } else {
+      $('sm-title').textContent = !finished ? `ABANDONO · ${finalRank}º DE ${rows.length}` : finalRank === 1 ? '¡VICTORIA!' : `¡META! ${finalRank}º DE ${rows.length}`;
+      rk.innerHTML = rows.map((x, i) => `<div class="${x.id === 'YO' ? 'me' : ''}">${i + 1}. ${x.name} ${isFinite(x.t) ? fmtTime(x.t) : 'ABANDONO'}</div>`).join('');
+    }
+  }
+  // record por ruta (alimenta al fantasma)
+  const len = getCourse().length;
+  if (!workout && isFinite(len) && distance >= len - 5) {
+    ghostRec.push(distance); const best = loadGhost(app.routeId);
+    if (!best || elapsed < best.time) { saveGhost(app.routeId, { time: elapsed, d: ghostRec.map((v) => Math.round(v)) }); isRecord = true; }
+    $('sm-grid').insertAdjacentHTML('afterbegin', cell(isRecord ? '¡NUEVO!' : fmtTime(best?.time ?? elapsed), 'Record ruta'));
+  }
+  $('summary').hidden = false;
+}
+/** Podio con los retratos de los tres primeros. */
+function drawPodium(cv: HTMLCanvasElement, defs: { id: string }[]) {
+  const g = cv.getContext('2d')!; g.clearRect(0, 0, cv.width, cv.height);
+  const slots = [{ i: 1, x: 26, h: 16 }, { i: 0, x: 64, h: 26 }, { i: 2, x: 102, h: 10 }];
+  g.font = '8px "Press Start 2P"'; g.textAlign = 'center';
+  for (const s of slots) {
+    const d = defs[s.i] as ReturnType<typeof getRider> | undefined; if (!d) continue;
+    g.fillStyle = ['#f2b81b', '#c0c4cc', '#c07a3a'][s.i]; g.fillRect(s.x, cv.height - s.h, 32, s.h);
+    g.fillStyle = '#101018'; g.fillText(String(s.i + 1), s.x + 16, cv.height - s.h + 9);
+    g.drawImage(riderPortrait(d), s.x, cv.height - s.h - 32);
+  }
+}
+const exportLast = () => recorder.downloadFit(exportGeo, gain); // FIT: ciclismo virtual con mapa, el que Strava reconoce como Virtual Ride
+const exportTcx = () => recorder.download(workout?.name ?? 'Rodada libre', exportGeo);
 
+$('b-pause').addEventListener('click', togglePause);
+$('b-finish').addEventListener('click', () => finish('Sesión finalizada'));
+$('sm-export').addEventListener('click', exportLast);
+$('sm-tcx').addEventListener('click', exportTcx);
+$('sm-menu').addEventListener('click', toMenu);
+$('sm-next').addEventListener('click', () => { void startCup(); });
+const muteLabel = () => { $('b-mute').textContent = isMuted() ? 'SIN SON' : 'SONIDO'; };
+$('b-mute').addEventListener('click', () => { toggleMute(); muteLabel(); }); muteLabel();
+window.addEventListener('keydown', (e) => { if ((e.key === 'm' || e.key === 'M') && !(e.target instanceof HTMLInputElement)) { toggleMute(); muteLabel(); } });
+
+// ---------------- bucle ----------------
 let last = performance.now();
-function frame(now: number) {
-  const dt = Math.min(0.1, (now - last) / 1000); last = now;
-  const grade = gradeAt(distance);
-  smoothGrade += (grade - smoothGrade) * Math.min(1, dt * 2);
-  speed = stepSpeed(speed, power, smoothGrade, defaultRider, dt);
-  distance += speed * dt;
-  if (speed > 0 || power > 0) elapsed += dt;
-  crank += (cadence / 60) * Math.PI * 2 * dt;
-  trainer.setGrade(smoothGrade);
-
-  $('power').textContent = String(Math.round(power));
-  $('speed').textContent = (speed * 3.6).toFixed(1);
-  $('cad').textContent = String(Math.round(cadence));
-  $('grade').textContent = (smoothGrade * 100).toFixed(1);
-  $('dist').textContent = (distance / 1000).toFixed(2);
-  $('time').textContent = `${Math.floor(elapsed / 60)}:${String(Math.floor(elapsed % 60)).padStart(2, '0')}`;
-  drawProfile();
-  world.update(distance, crank);
-  requestAnimationFrame(frame);
+const toastOnce = (text: string, ms = 2500) => toast(text, ms);
+/** Cruce de metas volantes / premio: orden de llegada y bonificacion en metros. Devuelve los metros de bonificacion. */
+function crossCheckpoints(prev: number, now: number, who: string): number {
+  let bonus = 0;
+  for (const cp of checkpoints) if (prev < cp.d && now >= cp.d && !cp.order.includes(who)) {
+    cp.order.push(who); const pos = cp.order.length, m = BONUS_M[pos - 1] ?? 0;
+    if (who === 'YO') { toastOnce(`¡${cp.label}: ${pos}º!${m ? ` +${m} M` : ''}`, 3000); sfx('sprint'); }
+    bonus += m;
+  }
+  return bonus;
 }
+function frame(now: number) { requestAnimationFrame(frame); tick(now); }
+function tick(now: number) {
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  if (screen === 'menu') return;
+
+  const course = getCourse(), o = app.opts;
+  const hrNow = hrm && performance.now() - hrAt < 5000 ? hr : 0; // sin datos en 5 s = sin señal
+  smoothGrade += (gradeAt(distance) - smoothGrade) * Math.min(1, dt * 2);
+  if (phase === 'ready' && (power > 3 || cadence > 3)) { phase = 'running'; smoothCad = cadence; } // sin filtro desde cero: responde ya
+  if (phase === 'countdown') { // semaforo de salida: 3, 2, 1, ¡YA!
+    const was = Math.ceil(cdLeft); cdLeft -= dt; const n = Math.ceil(cdLeft);
+    if (n < was && n >= 1 && n <= 3) sfx('beep');
+    if (n <= 0) { phase = 'running'; smoothCad = cadence; sfx('go'); goUntil = performance.now() + 900; }
+  }
+
+  if (phase === 'running' && workout) wTime += dt;
+  const st = workout ? stepAt(workout, wTime) : null;
+  if (phase === 'running' && workout && !st) finish('¡Entrenamiento completado!');
+  else if (phase === 'running' && raceOn && distance >= raceLen) finish('¡Meta!');
+  else if (phase === 'running' && !raceOn && distance >= course.length) finish('¡Ruta completada!');
+  const erg = phase === 'running' && st ? st.pct * rider.ftp : null;
+
+  // condiciones: viento, lluvia y rebufo (solo en carrera)
+  const wind = raceOn ? windFn(distance) : 0, crrMul = rain ? 1.25 : 1;
+  drafting = 0;
+  if (raceOn && o.draft && phase === 'running') {
+    let best = 99; for (const b of bots) { const gap = b.d - distance; if (gap > 1.5 && gap < 14 && gap < best) best = gap; }
+    if (best < 99) drafting = 1 - (best - 1.5) / 12.5;
+  }
+  const cfg = { massKg: rider.massKg, cda: rider.cda * (1 - 0.38 * drafting), crr: rider.crr * crrMul };
+
+  let gearTarget: number | null = null;
+  if (phase === 'running') {
+    if (erg === null && trainer.controllable) {
+      // Marchas virtuales: cadencia y marcha fijan la velocidad; el rodillo ofrece la potencia que exige.
+      smoothCad += (cadence - smoothCad) * Math.min(1, dt / cadenceTc(app.response, Math.abs(cadence - smoothCad)));
+      const vk = drive.speedAt(smoothCad), coast = stepSpeed(speed, 0, smoothGrade, cfg, dt, wind);
+      speed = Math.max(vk, coast);
+      gearTarget = vk >= coast ? powerRequired(vk, smoothGrade, cfg, wind) : 0; // rueda libre: sin carga
+    } else { smoothCad = cadence; speed = stepSpeed(speed, power, smoothGrade, cfg, dt, wind); }
+    const before = distance, turboOn = !raceOn || o.turbo, boost = workout ? 1 : turbo.update(dt, power, rider.ftp, turboOn); // turbo: solo fuera de los entrenos
+    world.setBoost(boost > 1); effSpeed = speed * boost;
+    distance += effSpeed * dt; elapsed += dt; energyJ += power * dt;
+    gain += Math.max(0, elevation(distance) - elevation(before));
+    recorder.tick(elapsed, power, cadence, speed, distance, hrNow);
+    crank += (cadence / 60) * Math.PI * 2 * dt;
+    if (Math.floor(elapsed) > ghostRec.length - 1) ghostRec.push(distance);
+    if (raceOn) {
+      distance += crossCheckpoints(before, distance, 'YO');
+      for (const cp of checkpoints) if (!cp.warned && cp.d - distance < 450 && cp.d > distance) { cp.warned = true; toastOnce(`${cp.label} EN 450 M`, 3000); sfx('sprint'); }
+      for (const it of items) if (!it.taken && before < it.d && distance >= it.d) {
+        it.taken = true; const pz = rollPrize(); sfx('pickup'); toastOnce(`¡CAJA! ${PRIZES[pz].name}: ${PRIZES[pz].desc}`, 3000);
+        if (pz === 'gel') turbo.addCharge(0.5); else if (pz === 'bidon') turbo.addCharge(1); else turbo.extraLeft = 12;
+      }
+      for (const b of bots) {
+        const prev = b.d; b.hot = checkpoints.some((cp) => cp.d - b.d > 0 && cp.d - b.d < 450) ? 1 : 0;
+        let gapAhead = distance > b.d ? distance - b.d : 99; for (const o2 of bots) if (o2 !== b && o2.d > b.d && o2.d - b.d < gapAhead) gapAhead = o2.d - b.d;
+        const ev = stepBot(b, { t: elapsed, dt, finish: raceLen, wind: windFn(b.d), crrMul, gapAhead, gapPlayer: distance - b.d }); b.phase2 += (b.v / 2.1) * Math.PI * 2 * dt / 2.2;
+        if (ev === 'attack' && o.attacks) { toastOnce(`¡ATACA ${b.def.name}!`, 2500); sfx('attack'); } else if (ev === 'attack') b.attackLeft = 0;
+        b.d += crossCheckpoints(prev, b.d, b.def.id);
+      }
+    }
+  }
+  const resp = RESPONSES[app.response];
+  if (resp !== tunedFor) { tunedFor = resp; trainer.tune?.(resp.intervalMs, resp.deadbandW); }
+  // antes de arrancar el rodillo ya esta en modo potencia (con una carga minima): al empezar no hay cambio de modo, que costaba 1-2 s
+  let target = phase === 'running' ? (erg ?? gearTarget) : phase === 'ready' || phase === 'countdown' ? 20 : null;
+  if (target !== null && erg === null && resp.slewWps > 0) { // modo suave: la resistencia sube y baja con rampa
+    if (slewed === null) slewed = target; else slewed += Math.max(-resp.slewWps * dt, Math.min(resp.slewWps * dt, target - slewed));
+    target = slewed;
+  } else slewed = null;
+  trainer.setTargetPower(target);
+  if (target === null) trainer.setGrade(smoothGrade);
+
+  const n = recorder.samples.length;
+  let hrSum = 0, hrN = 0, cadSum = 0; for (const x of recorder.samples) { cadSum += x.cadenceRpm; if (x.hr > 0) { hrSum += x.hr; hrN++; } }
+  const wh: WorkoutHud | null = workout && st ? { workout, index: st.index, inStep: st.inStep, target: st.pct * rider.ftp } : null;
+  updateHud({
+    power, cadence, hr: hrNow, speedKmh: effSpeed * 3.6, distanceM: distance, gainM: gain, elapsed, grade: smoothGrade,
+    avgHr: hrN ? hrSum / hrN : 0, avgCad: n ? cadSum / n : 0, energyKj: energyJ / 1000, avgPower: n ? recorder.samples.reduce((a, x) => a + x.powerW, 0) / n : 0, ftp: rider.ftp, massKg: rider.massKg,
+    gear: drive.gear, gearCount: drive.count, gearLabel: drive.label,
+    progress: workout ? wTime / workout.totalS : isFinite(course.length) ? distance / course.length : null, workout: wh,
+  });
+  const banner = $('banner');
+  const msg = phase === 'ready' ? 'PEDALEA PARA EMPEZAR' : phase === 'paused' ? 'PAUSA' : '';
+  banner.hidden = !msg; if (msg) banner.textContent = msg;
+  if (phase !== 'running') effSpeed = speed;
+  bigText(phase === 'countdown' ? String(Math.max(1, Math.ceil(cdLeft))) : performance.now() < goUntil ? '¡YA!' : '');
+  const turboOn = (!raceOn || o.turbo) && !workout;
+  updateTurbo(screen === 'ride' && turboOn, turbo.charge, turbo.active, turbo.boostLeft);
+  // panel de condiciones
+  const fx: { t: string; c?: 'on' | 'good' | 'bad' }[] = [];
+  if (raceOn && phase !== 'done') {
+    if (o.wind) fx.push({ t: Math.abs(wind) < 0.4 ? 'VIENTO: NULO' : `VIENTO ${wind > 0 ? 'DE CARA' : 'DE COLA'} ${Math.abs(wind).toFixed(0)}M/S`, c: wind > 1.5 ? 'bad' : wind < -1.5 ? 'good' : undefined });
+    if (rain) fx.push({ t: 'LLUVIA', c: 'bad' });
+    if (drafting > 0.05) fx.push({ t: `A RUEDA -${Math.round(38 * drafting)}%`, c: 'good' });
+  }
+  if (turbo.extraLeft > 0) fx.push({ t: `VIENTO DE COLA ${Math.ceil(turbo.extraLeft)}S`, c: 'good' });
+  if (ghost && phase !== 'done') { const gd = ghostAt(ghost, elapsed, course.length), s = Math.round((gd - distance) / Math.max(speed, 3)); fx.push({ t: `FANTASMA ${s > 0 ? '+' : s < 0 ? '-' : ''}${Math.abs(s)}S`, c: s > 0 ? 'bad' : 'good' }); }
+  updateFx(screen === 'ride' ? fx : []);
+  if (raceOn) { const rows = standings(); updateRace(rows.findIndex((x) => x.me) + 1, rows.length, rows.map((x) => ({ name: x.name, gap: x.gap, me: x.me }) as RaceRow)); }
+  const view = bots.map((b) => ({ d: b.d, lane: b.lane, crank: b.phase2 }));
+  if (ghost) view.push({ d: ghostAt(ghost, elapsed, course.length), lane: 0.9, crank: crank });
+  world.update(distance, crank, 6.5, view, items, now / 1000);
+}
+
+// ---------------- arranque ----------------
+initHud();
+await loadCatalog();
+const ok = (text: string) => ({ text: text.toUpperCase(), ok: true }), off = (text = 'SIN CONECTAR') => ({ text, ok: false });
+await initMenu({
+  profile: rider, saveProfile: () => saveProfile(rider), setRider: (id) => world.setRider(getRider(id)),
+  connectTrainer, connectClick, connectHrm,
+  trainerStatus: () => (trainer instanceof FtmsTrainer ? ok(trainer.name) : off('TECLADO')),
+  clickStatus: () => (click ? ok(click.name) : off()),
+  hrmStatus: () => (hrm ? ok(hrm.name) : off()),
+  start: async () => { if (app.mode === 'cup') { if (!(await startCup())) toast('Elige o crea una copa antes de salir', 3000); } else { await applyRoute(); startRide(); } },
+  exportLast, hasActivity: () => recorder.samples.length > 0,
+});
 requestAnimationFrame(frame);
+unlockAudio(); music('menu');
