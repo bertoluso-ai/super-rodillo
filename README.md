@@ -2,7 +2,7 @@
 
 Simulador de ciclismo indoor en el navegador, con estética de 16 bits. Conecta tu rodillo inteligente por Bluetooth y pedalea rutas, carreras, copas y entrenos estructurados.
 
-**Jugar:** https://bertoluso-ai.github.io/super-rodillo/
+**Jugar:** https://rodillo.ridealmeria.com/
 
 ![Carrera](public/og.png)
 
