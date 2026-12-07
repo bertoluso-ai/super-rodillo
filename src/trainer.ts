@@ -12,6 +12,8 @@ export interface Trainer {
   disconnect(): void;
   /** Ajusta cada cuanto (ms) y con que cambio minimo (W) se envia la potencia objetivo. */
   tune?(intervalMs: number, deadbandW: number): void;
+  /** Ultima potencia objetivo enviada de verdad al rodillo (para la telemetria). */
+  readonly sentW?: number | null;
 }
 
 export class KeyboardTrainer implements Trainer {
@@ -51,6 +53,8 @@ export class FtmsTrainer implements Trainer {
   private lastTargetAt = 0;
   private intervalMs = 250; private deadbandW = 2;
   tune(intervalMs: number, deadbandW: number) { this.intervalMs = intervalMs; this.deadbandW = deadbandW; }
+  get sentW() { return this.lastTarget; }
+  private powerMin = 0; private powerMax = 4000; private pendingW: number | null = null; private sending = false;
   private queue: Promise<unknown> = Promise.resolve();
   private write(b: Uint8Array | DataView) {
     const c = this.control; if (!c) return;
@@ -75,6 +79,9 @@ export class FtmsTrainer implements Trainer {
     const data = await svc.getCharacteristic(BIKE_DATA);
     await data.startNotifications();
     data.addEventListener('characteristicvaluechanged', (e) => t.parse((e.target as BluetoothRemoteGATTCharacteristic).value!));
+    try { // rango de potencia que admite el rodillo (0x2AD8): sint16 min, sint16 max, uint16 paso
+      const rng = await (await svc.getCharacteristic(0x2ad8)).readValue(); t.powerMin = rng.getInt16(0, true); t.powerMax = rng.getInt16(2, true);
+    } catch { /* no lo expone: se queda el rango por defecto */ }
     try {
       t.control = await svc.getCharacteristic(CONTROL);
       await t.control.startNotifications().catch(() => {});
@@ -106,7 +113,7 @@ export class FtmsTrainer implements Trainer {
     b.setInt16(1, 0, true); // viento
     b.setInt16(3, Math.round(grade * 10000), true); // pendiente 0.01 %
     b.setUint8(5, 40); // crr 0.004
-    b.setUint8(6, 51); // cw 0.51 kg/m
+    b.setUint8(6, 20); // cw 0.20 kg/m = 0.5 * 1.225 * CdA 0.32 (unidad 0.01 kg/m)
     this.write(b);
   }
   setTargetPower(watts: number | null) {
@@ -117,10 +124,19 @@ export class FtmsTrainer implements Trainer {
     if (w !== null && this.lastTarget !== null && (Math.abs(w - this.lastTarget) < this.deadbandW || now - this.lastTargetAt < this.intervalMs)) return; // no saturar el BLE
     this.lastTarget = w; this.lastTargetAt = now;
     if (w === null) { this.lastGrade = NaN; return; } // setGrade retoma el control
-    const b = new DataView(new ArrayBuffer(3));
-    b.setUint8(0, 0x05); // set target power
-    b.setInt16(1, w, true);
-    this.write(b);
+    this.sendTarget(Math.max(this.powerMin, Math.min(this.powerMax, w)));
+  }
+  /** Potencia objetivo: si hay una escritura en curso solo se conserva la ultima (no se acumula una cola de valores viejos). */
+  private sendTarget(w: number) {
+    this.pendingW = w; if (this.sending || !this.control) return; this.sending = true;
+    this.queue = this.queue.then(async () => {
+      while (this.pendingW !== null && this.control) {
+        const v = this.pendingW; this.pendingW = null;
+        const b = new DataView(new ArrayBuffer(3)); b.setUint8(0, 0x05); b.setInt16(1, v, true); // set target power
+        try { await this.control.writeValueWithResponse(b); } catch { /* se reintenta con el siguiente valor */ }
+      }
+      this.sending = false;
+    });
   }
   disconnect() { this.device?.gatt?.disconnect(); }
 }

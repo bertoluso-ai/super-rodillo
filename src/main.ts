@@ -1,11 +1,11 @@
 import './style.css';
 import { World } from './world';
-import { stepSpeed, powerRequired, draftFactor, BIKE_KG } from './physics';
+import { stepSpeed, powerRequired, draftFactor, draftAt, airDensity, BIKE_KG } from './physics';
 import { loadProfile, saveProfile } from './profile';
 import { getRider } from './riders';
 import { Recorder } from './recorder';
 import { buildWorkout, stepAt, type Workout } from './workouts';
-import { elevation, gradeAt, getCourse, geoAt } from './course';
+import { elevation, altitude, gradeAt, getCourse, geoAt } from './course';
 import { Drivetrain } from './gears';
 import { ZwiftClick } from './zwiftclick';
 import { HeartRateMonitor } from './hrm';
@@ -104,7 +104,7 @@ function resetSession() {
   recorder.clear(); resetHud();
   speed = distance = elapsed = wTime = gain = energyJ = 0; smoothCad = 0; phase = 'ready';
   trainer.setTargetPower(null); turbo.reset(); world.setBoost(false); raffle = null; myFx.id = null; myFx.left = 0; updateRoulette(null); updateItemFx(null, 0);
-  shots.length = 0; halfShot = false; pendingShot = false; cdLeft = 0; drafting = 0; isRecord = false; ghostRec = [0]; effSpeed = 0; bigText('');
+  telem.length = 1; lastTel = 0; shots.length = 0; halfShot = false; pendingShot = false; cdLeft = 0; drafting = 0; isRecord = false; ghostRec = [0]; effSpeed = 0; bigText('');
 }
 function currentWorkout(): Workout | null {
   if (app.mode !== 'workout') return null;
@@ -112,7 +112,7 @@ function currentWorkout(): Workout | null {
 }
 const online = () => app.mode === 'online';
 function startRide(cdSec = 3) {
-  exportGeo = geoAt(getCourse()); workout = currentWorkout(); resetSession(); screen = 'ride'; showScreen('ride'); music('race');
+  exportGeo = geoAt(getCourse()); workout = currentWorkout(); resetSession(); screen = 'ride'; showScreen('ride'); music('race'); void keepAwake(true);
   const o = app.opts, len = getCourse().length;
   raceOn = isRace() || online(); finalRank = 0; bots = []; raceLen = 0; checkpoints = []; items = []; windFn = () => 0; rain = false; ghost = null; hideRace(); updateFx([]);
   if (raceOn) {
@@ -149,7 +149,7 @@ async function startCup(): Promise<boolean> {
 }
 function toMenu() {
   net.m?.close(); net.m = null;
-  trainer.setTargetPower(null); screen = 'menu'; $('summary').hidden = true; bigText(''); updateFx([]); $('rain').hidden = true; world.setRain(false); music('menu'); showScreen('select');
+  void keepAwake(false); trainer.setTargetPower(null); screen = 'menu'; $('summary').hidden = true; bigText(''); updateFx([]); $('rain').hidden = true; world.setRain(false); music('menu'); showScreen('select');
 }
 function togglePause() {
   if (online() || phase === 'countdown' || phase === 'done') return; // en una carrera en vivo no se puede pausar
@@ -261,6 +261,21 @@ function downloadShots() {
   if (!pod.hidden) { const o = document.createElement('canvas'); o.width = 960; o.height = 432; const g = o.getContext('2d')!; g.imageSmoothingEnabled = false; g.fillStyle = '#101018'; g.fillRect(0, 0, 960, 432); g.drawImage(pod, 0, 0, 960, 432); o.toBlob((b) => { add(b); save(); }, 'image/png'); } else save();
 }
 $('sm-fotos').addEventListener('click', downloadShots);
+// ---- telemetria: CSV a 4 Hz (tecla L) para ver el desfase real entre lo que se pide y lo que hace el rodillo ----
+const telem: string[] = ['t_s,fase,cad_rpm,cad_filtrada,potencia_w,marcha,pendiente_pct,vk_ms,coast_ms,speed_ms,effspeed_ms,objetivo_w,enviado_w,viento_ms,rebufo'];
+let lastTel = 0, dbgVk = 0, dbgCoast = 0;
+function downloadTelemetry() {
+  if (telem.length < 2) { toast('Sin telemetría: pedalea primero', 2500); return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([telem.join(String.fromCharCode(10))], { type: 'text/csv' }));
+  a.download = `telemetria-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+window.addEventListener('keydown', (e) => { if ((e.key === 'l' || e.key === 'L') && !(e.target instanceof HTMLInputElement)) downloadTelemetry(); });
+// ---- pantalla encendida durante la rodada ----
+let wakeLock: WakeLockSentinel | null = null;
+async function keepAwake(on: boolean) {
+  try { if (on) wakeLock = (await navigator.wakeLock?.request('screen')) ?? null; else { await wakeLock?.release(); wakeLock = null; } } catch { /* no disponible */ }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && screen === 'ride') void keepAwake(true); });
 const exportTcx = () => recorder.download(activityTitle(), exportGeo);
 
 $('b-pause').addEventListener('click', togglePause);
@@ -329,17 +344,17 @@ function tick(now: number) {
   const wind = raceOn ? windFn(distance) : 0, crrMul = rain ? 1.25 : 1;
   drafting = 0;
   if (raceOn && (o.draft || online()) && phase === 'running') {
-    let best = 99; for (const b of bots) { const gap = b.d - distance; if (gap > 1.5 && gap < 14 && gap < best) best = gap; }
-    if (best < 99) drafting = 1 - (best - 1.5) / 12.5;
+    let best = 99; for (const b of bots) { const gap = b.d - distance; if (gap > 0.3 && gap < 10 && gap < best) best = gap; }
+    if (best < 99) drafting = draftAt(best);
   }
-  const cfg = { massKg: rider.massKg + BIKE_KG, cda: rider.cda * (1 - 0.38 * drafting * draftFactor(smoothGrade)), crr: rider.crr * crrMul };
+  const cfg = { rho: airDensity(altitude(distance)), massKg: rider.massKg + BIKE_KG, cda: rider.cda * (1 - 0.38 * drafting * draftFactor(smoothGrade)), crr: rider.crr * crrMul };
 
   let gearTarget: number | null = null;
   if (phase === 'running') {
     if (erg === null && trainer.controllable) {
       // Marchas virtuales: cadencia y marcha fijan la velocidad; el rodillo ofrece la potencia que exige.
       smoothCad += (cadence - smoothCad) * Math.min(1, dt / cadenceTc(app.response, Math.abs(cadence - smoothCad)));
-      const vk = drive.speedAt(smoothCad), coast = stepSpeed(speed, 0, smoothGrade, cfg, dt, wind);
+      const vk = drive.speedAt(smoothCad), coast = stepSpeed(speed, 0, smoothGrade, cfg, dt, wind); dbgVk = vk; dbgCoast = coast;
       speed = Math.max(vk, coast);
       // rueda libre: la resistencia no se corta de golpe al quedar por debajo de la velocidad de la rueda, sino que baja
       // poco a poco entre el 100 % y el 88 % de esa velocidad (sin saltos 0/carga cuando cadencia y rueda van parejas)
@@ -388,6 +403,11 @@ function tick(now: number) {
   } else slewed = null;
   trainer.setTargetPower(target);
   if (target === null) trainer.setGrade(smoothGrade);
+  if (phase === 'running' && now - lastTel >= 250) {
+    lastTel = now;
+    telem.push([elapsed.toFixed(2), 'run', cadence.toFixed(1), smoothCad.toFixed(1), Math.round(power), drive.gear, (smoothGrade * 100).toFixed(2), dbgVk.toFixed(2), dbgCoast.toFixed(2), speed.toFixed(2), effSpeed.toFixed(2), target === null ? '' : Math.round(target), trainer.sentW ?? '', wind.toFixed(2), drafting.toFixed(2)].join(','));
+    if (telem.length > 60000) telem.splice(1, 4000);
+  }
 
   const n = recorder.samples.length;
   let hrSum = 0, hrN = 0, cadSum = 0; for (const x of recorder.samples) { cadSum += x.cadenceRpm; if (x.hr > 0) { hrSum += x.hr; hrN++; } }

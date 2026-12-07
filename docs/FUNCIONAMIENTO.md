@@ -280,3 +280,15 @@ HUD izquierdo: potencia (grande) y media, zonas, cadencia/cadencia media, pulso/
 - Proponer un controlador de resistencia más estable para marchas virtuales con FTMS (objetivo de potencia vs. simulación vs. nivel de resistencia), con histéresis y límites de variación.
 - Revisar `powerRequired(vk)` en bajadas (siempre ≥ 0) y el efecto de `coast` en transiciones subida→bajada.
 - Revisar el equilibrio de los rivales (§6) y de los objetos (§7).
+
+## 15. Cambios tras una primera revisión externa
+
+- **Cw del modo pendiente (§4.4):** corregido de 51 (0,51 kg/m, CdA ≈ 0,83) a 20 (0,20 kg/m = ½·1,225·0,32). Solo afecta cuando se usa el modo simulación (pausa/final).
+- **Telemetría:** tecla **L** descarga `telemetria-*.csv` a 4 Hz con cadencia, cadencia filtrada, potencia medida, marcha, pendiente, `vk`, `coast`, velocidades, objetivo calculado, **objetivo enviado de verdad al rodillo**, viento y rebufo. Sirve para medir el desfase real y reproducirlo.
+- **Bluetooth:** se lee el rango de potencia (0x2AD8) y se recorta el objetivo a él; las escrituras de potencia objetivo conservan solo el último valor pendiente (no se acumula cola).
+- **Pantalla encendida** durante la rodada (Wake Lock).
+- **Rebufo:** nueva curva por distancia (`draftAt`): máximo hasta 2 m, cae con exponente 1,5 y se anula a 10 m; no cuenta por debajo de 0,3 m (misma posición).
+- **Densidad del aire** según la altitud absoluta (`airDensity = 1,225·e^(−alt/8400)`) para jugador y rivales.
+- **Tests:** `npm test` (vitest) cubre convergencia de `stepSpeed`, `powerRequired`, `itemSpeed`, rebufo y la lógica de sala.
+
+Pendiente a propósito (no se puede validar sin el rodillo o requiere decisión de diseño): usar el modo simulación (0x11) con la marcha convertida en pendiente efectiva; bonificaciones de meta volante como tiempo en lugar de metros; validación de W/kg en servidor con la misma física; autoguardado de la grabación (IndexedDB); calibrar `PACE` simulando cada ruta; añadir rampas cortas del 8–10 % a las rutas.

@@ -1,8 +1,8 @@
 // Rivales de la carrera: ciclistas con FTP parecido al tuyo, misma fisica y un caracter segun quien sean:
 // escaladores que aprietan en las subidas, rodadores que van fuertes en llano, esprinters con punta final.
 // Ademas atacan de vez en cuando (hay que responder con vatios).
-import { stepSpeed, draftFactor, type RiderConfig } from './physics';
-import { gradeAt } from './course';
+import { stepSpeed, draftFactor, draftAt, airDensity, type RiderConfig } from './physics';
+import { gradeAt, altitude } from './course';
 import { RIDERS, type RiderDef } from './riders';
 
 export interface Style { cl: number; fl: number; sp: number; aggr: number; tag: string; }
@@ -84,7 +84,7 @@ export function stepBot(b: Bot, c: BotCtx): 'attack' | undefined {
     b.attackLeft = 8 + Math.random() * 5; b.nextAttack = t + (55 + Math.random() * 70) / b.style.aggr; ev = 'attack';
   }
   const surge = 1 + 0.04 * Math.sin(t / 19 + b.phase), start = t < 8 ? 1.35 : 1;
-  const draft = c.gapAhead > 1.5 && c.gapAhead < 14 ? 1 - (c.gapAhead - 1.5) / 12.5 : 0; // a rueda de alguien (o de ti)
+  const draft = draftAt(c.gapAhead); // a rueda de alguien (o de ti)
   let pw = b.ftp * PACE * b.effort * terrain * (1 + (climb > 0 ? 0.16 : 0.45) * climb) * MOOD_MUL[b.mood] * surge * start;
   if (b.mood === 'sit' && draft > 0.3) pw *= 0.95;          // cómodo a rueda
   if (b.attackLeft > 0) pw *= 1.22; else if (b.tired > 0) pw *= 0.93;
@@ -98,7 +98,7 @@ export function stepBot(b: Bot, c: BotCtx): 'attack' | undefined {
   if (b.fxLeft > 0) b.fxLeft -= dt;
   const phys = b.fxLeft > 0 ? pw * b.fxMul : pw; // el objeto cambia la potencia que llega a la rueda, no la reserva
   b.power = phys;
-  b.v = stepSpeed(b.v, phys, g, { ...b.cfg, cda: b.cfg.cda * (1 - 0.38 * draft * draftFactor(g)), crr: b.cfg.crr * c.crrMul }, dt, c.wind);
+  b.v = stepSpeed(b.v, phys, g, { ...b.cfg, rho: airDensity(altitude(b.d)), cda: b.cfg.cda * (1 - 0.38 * draft * draftFactor(g)), crr: b.cfg.crr * c.crrMul }, dt, c.wind);
   b.d += b.v * dt;
   if (b.d >= finish) b.finishT = t - (b.d - finish) / Math.max(b.v, 1);
   return ev;
