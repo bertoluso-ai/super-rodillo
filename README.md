@@ -34,6 +34,7 @@ Estructura: `src/physics.ts` (potencia → velocidad), `src/trainer.ts` (teclado
 ## Créditos y avisos
 - Proyecto personal, sin ánimo de lucro y **sin relación con** Zwift, Wahoo, Strava, Nintendo ni con ningún ciclista, equipo u organización real. Las marcas pertenecen a sus dueños.
 - Los corredores y equipos son parodias con nombres inventados (Pollaca, Bunen, Vinagres, Valpiti…), con dibujos genéricos y colores aproximados, sin logos. Si eres titular de derechos y quieres que se retire algo, abre una incidencia.
+- La publicidad de los carteles (tabaco, cerveza, ron…) es una **broma**: marcas inventadas, sin relación con ninguna empresa real.
 - Sprites, música y rutas son originales.
 - [three.js](https://threejs.org/) (MIT). Fuente «Press Start 2P» © The Press Start 2P Project Authors (SIL Open Font License 1.1).
 - Código bajo licencia MIT (ver `LICENSE`).
