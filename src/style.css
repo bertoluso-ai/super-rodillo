@@ -23,13 +23,13 @@ small { font-size: .6rem; }
 .l1, .l2 { background: linear-gradient(180deg, #fff 0 45%, #b8c0f0 46% 70%, #6c70b8 71%); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(.125rem .125rem 0 #000); }
 .l1 { font-size: 1.5rem; margin-bottom: .5rem; letter-spacing: .15rem; } .l2 { font-size: 2.4rem; }
 #tmenu { position: absolute; left: 8rem; top: 10.8rem; width: 24rem; background: #000; border: .125rem solid #000; box-shadow: 0 0 0 .125rem #888; padding: .8rem 1rem; }
-.ti { display: flex; justify-content: space-between; align-items: baseline; gap: .6rem; padding: .35rem 0 .35rem 1.1rem; position: relative; cursor: pointer; text-shadow: .125rem .125rem 0 #002060; }
+.ti { grid-column: span 2; display: flex; justify-content: space-between; align-items: baseline; gap: .6rem; padding: .28rem 0 .28rem 1.1rem; position: relative; cursor: pointer; text-shadow: .125rem .125rem 0 #002060; }
 .ti .lab { font-size: .8rem; }
 .ti .st { font-size: .55rem; color: #bbb; text-shadow: none; max-width: 11rem; text-align: right; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .ti .st.ok { color: var(--green); }
 .ti:nth-child(odd) .lab { color: var(--blue); } .ti:nth-child(even) .lab { color: var(--pink); } .ti.go .lab { color: var(--yellow); }
 .ti.sel::before { content: '>'; position: absolute; left: 0; color: #fff; animation: blink .5s steps(2) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
-#tmsg { position: absolute; left: 3rem; width: 34rem; top: 23.5rem; text-align: center; font-size: .55rem; line-height: 1.5; color: #fff; text-shadow: .125rem .125rem 0 #000; min-height: 1.6rem; }
+#tmsg { position: absolute; left: 3rem; width: 34rem; top: 21.2rem; text-align: center; font-size: .55rem; line-height: 1.5; color: #fff; text-shadow: .125rem .125rem 0 #000; min-height: 1.6rem; }
 #tcopy { position: absolute; left: 0; right: 0; top: 29rem; text-align: center; font-size: .6rem; text-shadow: .125rem .125rem 0 #fff; color: #101018; }
 
 /* ---------- seleccion ---------- */
@@ -191,3 +191,4 @@ small { font-size: .6rem; }
 #rk-back { position: absolute; left: 1rem; bottom: .6rem; font-size: .75rem; padding: .55rem 1.1rem; background: var(--ink); border: .125rem solid #fff; }
 #z-alias { font-size: .5rem; display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; } #z-alias input { width: 8rem; background: var(--ink); border: .125rem solid #fff; padding: .25rem; font-size: .55rem; text-transform: uppercase; } #z-alias .chip { font-size: .5rem; } #z-alias .st { width: 100%; font-size: .4rem; color: #bbb; text-transform: uppercase; } #z-alias b { font-weight: normal; color: var(--green); }
 #sm-online { margin-top: .4rem; font-size: .45rem; color: var(--green); text-transform: uppercase; }
+#titems { display: grid; grid-template-columns: 1fr 1fr; column-gap: .8rem; } .ti.half { grid-column: span 1; } .ti.half .lab { font-size: .68rem; } .ti.half .st { font-size: .5rem; max-width: 4.5rem; } #tmenu { padding: .6rem 1rem; }

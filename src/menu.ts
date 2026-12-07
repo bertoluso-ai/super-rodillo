@@ -66,7 +66,7 @@ function drawTitleBg() {
   for (const [id, cv] of [['merckx', 'logo-l'], ['pogacar', 'logo-r']] as const) { const t = $(cv) as HTMLCanvasElement, tg = t.getContext('2d')!; tg.clearRect(0, 0, 32, 32); tg.drawImage(riderPortrait(getRider(id)), 0, 0); }
 }
 
-interface TItem { lab: string; st?: () => Status; run: () => void | Promise<void>; go?: boolean; hidden?: () => boolean; }
+interface TItem { lab: string; st?: () => Status; run: () => void | Promise<void>; go?: boolean; half?: boolean; hidden?: () => boolean; }
 let items: TItem[] = [];
 function buildItems(): TItem[] {
   const conn = (fn: () => Promise<string>) => async () => {
@@ -78,10 +78,10 @@ function buildItems(): TItem[] {
     { lab: 'RODILLO', st: () => H.trainerStatus(), run: conn(() => H.connectTrainer()) },
     { lab: 'PULSOMETRO', st: () => H.hrmStatus(), run: conn(() => H.connectHrm()) },
     { lab: 'MANDO ZWIFT', st: () => H.clickStatus(), run: conn(() => H.connectClick()) },
-    { lab: 'RESPUESTA', st: () => ({ text: RESPONSES[app.response].label, ok: true }), run: () => { app.response = RESPONSE_ORDER[(RESPONSE_ORDER.indexOf(app.response) + 1) % RESPONSE_ORDER.length]; saveApp(); $('tmsg').textContent = `RESPUESTA ${RESPONSES[app.response].label}: ${RESPONSES[app.response].desc}`.toUpperCase(); renderTitle(); } },
-    { lab: 'MUSICA', st: () => ({ text: getSong() < 0 ? 'NO' : MENU_SONGS[getSong()].name, ok: getSong() >= 0 }), run: () => { const n = getSong() + 1; setSong(n >= MENU_SONGS.length ? -1 : n); renderTitle(); } },
-    { lab: 'MI ZONA', run: () => showScreen('zone') },
-    { lab: 'CLASIFICACION', run: () => showScreen('rank') },
+    { lab: 'RESPUESTA', half: true, st: () => ({ text: RESPONSES[app.response].label, ok: true }), run: () => { app.response = RESPONSE_ORDER[(RESPONSE_ORDER.indexOf(app.response) + 1) % RESPONSE_ORDER.length]; saveApp(); $('tmsg').textContent = `RESPUESTA ${RESPONSES[app.response].label}: ${RESPONSES[app.response].desc}`.toUpperCase(); renderTitle(); } },
+    { lab: 'MUSICA', half: true, st: () => ({ text: getSong() < 0 ? 'NO' : MENU_SONGS[getSong()].name, ok: getSong() >= 0 }), run: () => { const n = getSong() + 1; setSong(n >= MENU_SONGS.length ? -1 : n); renderTitle(); } },
+    { lab: 'MI ZONA', half: true, run: () => showScreen('zone') },
+    { lab: 'CLASIFICACION', half: true, run: () => showScreen('rank') },
     { lab: 'SIGUIENTE', go: true, run: () => { if (H.trainerReady()) showScreen('select'); else $('tmsg').textContent = noTrainerMsg(); } },
   ];
 }
@@ -90,7 +90,7 @@ function renderTitle() {
   const vis = items.filter((i) => !i.hidden?.());
   tIndex = Math.min(tIndex, vis.length - 1);
   vis.forEach((it, i) => {
-    const row = document.createElement('div'); row.className = 'ti' + (i === tIndex ? ' sel' : '') + (it.go ? ' go' : '');
+    const row = document.createElement('div'); row.className = 'ti' + (i === tIndex ? ' sel' : '') + (it.go ? ' go' : '') + (it.half ? ' half' : '');
     const st = it.st?.(); row.innerHTML = `<span class="lab">${it.lab}</span>` + (st ? `<span class="st ${st.ok ? 'ok' : ''}">${st.text}</span>` : '');
     row.onmouseenter = () => { if (tIndex !== i) { tIndex = i; box.querySelectorAll('.ti').forEach((e, k) => e.classList.toggle('sel', k === i)); } };
     row.onclick = () => it.run(); box.appendChild(row);
