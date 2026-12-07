@@ -207,3 +207,9 @@ small { font-size: .6rem; }
 .codein { width: 4.6rem; background: var(--ink); border: .125rem solid #fff; padding: .3rem; font-size: .6rem; text-align: center; text-transform: uppercase; } .onmsg { font-size: .45rem; color: var(--yellow); line-height: 1.5; text-transform: uppercase; margin: .2rem 0; }
 #lb-body { font-size: .55rem; min-height: 8rem; text-transform: uppercase; } .lbroute { color: var(--yellow); margin-bottom: .5rem; } .lbp { display: flex; justify-content: space-between; background: #14142a; padding: .25rem .5rem; margin-bottom: .2rem; } .lbp.me { background: var(--yellow); color: #101018; } .lbp em { font-style: normal; font-size: .4rem; opacity: .8; } .lbhint { margin-top: .6rem; font-size: .42rem; color: #99a; line-height: 1.5; }
 #lb-start { background: var(--yellow) !important; color: #101018; }
+/* portada: las columnas no crecen con el contenido (estados largos como DIRECTO ya no desbordan) */
+#titems { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.ti { min-width: 0; }
+.ti.half { gap: .3rem; padding-left: .9rem; }
+.ti.half .lab { font-size: .64rem; flex: none; }
+.ti.half .st { font-size: .45rem; max-width: none; min-width: 0; }
