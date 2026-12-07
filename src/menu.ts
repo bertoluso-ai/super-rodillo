@@ -385,7 +385,7 @@ function renderInfo() {
     const c = getCup(app.cupId);
     work = c ? (cupDone(c) ? `COPA ${c.km} KM COMPLETADA` : `COPA ${c.km} KM · CARRERA ${c.results.length + 1}/4: ${CUP_WORLDS[c.results.length]}\nRIVALES ~${c.rivalPct}% DE TU FTP`) : 'COPA: 4 CARRERAS, UNA POR MUNDO\nCREA UNA O ELIGE UNA EMPEZADA';
   } else if (app.mode === 'online') {
-    work = 'ONLINE: CARRERA EN VIVO CONTRA TUS AMIGOS\nSIN OBJETOS, VIENTO NI LLUVIA';
+    work = 'ONLINE: CARRERA EN VIVO CONTRA TUS AMIGOS\nCON OBJETOS, VIENTO Y LLUVIA IGUALES PARA TODOS';
   } else if (isRace()) work = `CARRERA\nRIVALES ~${app.opts.rivalPct}% DE TU FTP (~${Math.round(ftp * app.opts.rivalPct / 100)} W)`;
   $('sel-info').textContent = `${routeInfo.toUpperCase()}\n${work}`;
   ($('sel-info') as HTMLElement).style.whiteSpace = 'pre-line';

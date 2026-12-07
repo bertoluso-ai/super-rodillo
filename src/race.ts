@@ -28,8 +28,13 @@ export function buildCheckpoints(len: number): Checkpoint[] {
 
 // ---------- viento y lluvia ----------
 /** Viento de cara (+) o de cola (-) en m/s, por tramos largos y suaves. */
-export function makeWind(): (d: number) => number {
-  const a = Math.random() * 6.28, b = Math.random() * 6.28;
+/** Generador con semilla (mulberry32): en carreras en vivo todos usan la misma para tener el mismo clima. */
+export function seeded(seed: number): () => number {
+  let s = seed >>> 0;
+  return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+export function makeWind(rnd: () => number = Math.random): (d: number) => number {
+  const a = rnd() * 6.28, b = rnd() * 6.28;
   return (d) => Math.max(-4, Math.min(4, 2.6 * Math.sin(d / 2300 + a) + 1.6 * Math.sin(d / 760 + b)));
 }
 

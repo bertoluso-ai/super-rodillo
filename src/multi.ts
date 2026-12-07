@@ -6,8 +6,9 @@ export interface Remote { id: string; alias: string; rider: string; d: number; v
 export interface RoomInfo { code: string; route: string; host: string | null; state: 'lobby' | 'race' | 'done'; players: { id: string; alias: string; rider: string }[]; }
 
 export class Multi {
-  me = ''; room: RoomInfo | null = null; remotes = new Map<string, Remote>(); oneWayMs = 60;
+  me = ''; seed = 0; room: RoomInfo | null = null; remotes = new Map<string, Remote>(); oneWayMs = 60;
   onRoom: () => void = () => {}; onGo: (inMs: number) => void = () => {}; onClose: (why: string) => void = () => {};
+  onDraw: (d: { gate: number; item: string; winner: string; target: string | null }) => void = () => {};
   private ws!: WebSocket; private pingTimer = 0; private lastSend = 0; closed = false;
 
   /** Abre (create) o entra en una sala. Resuelve cuando el servidor confirma con el estado de la sala. */
@@ -39,7 +40,8 @@ export class Multi {
       for (const p of this.room.players) if (p.id !== this.me && !this.remotes.has(p.id)) this.remotes.set(p.id, { ...p, d: 0, v: 0, at: now, secs: null });
       for (const k of [...this.remotes.keys()]) if (!this.room.players.some((p) => p.id === k)) this.remotes.delete(k);
       this.onRoom();
-    } else if (d.t === 'go') { for (const r of this.remotes.values()) { r.d = 0; r.v = 0; r.secs = null; } this.onGo(Math.max(0, Number(d.in) - this.oneWayMs)); }
+    } else if (d.t === 'draw') this.onDraw(d as never);
+    else if (d.t === 'go') { this.seed = Number(d.seed) || 0; for (const r of this.remotes.values()) { r.d = 0; r.v = 0; r.secs = null; } this.onGo(Math.max(0, Number(d.in) - this.oneWayMs)); }
     else if (d.t === 'pos') for (const p of d.p as { id: string; d: number; v: number; s: number | null }[]) { const r = this.remotes.get(p.id); if (r) { r.d = p.d; r.v = p.v; r.at = now; r.secs = p.s; } }
   }
   get isHost() { return !!this.room && this.room.host === this.me; }

@@ -12,7 +12,7 @@ import { HeartRateMonitor } from './hrm';
 import { FtmsTrainer, KeyboardTrainer, type Trainer } from './trainer';
 import { app, specOf, isRace } from './state';
 import { makeBots, pickBotIds, stepBot, type Bot } from './bots';
-import { buildCheckpoints, BONUS_M, makeWind, loadGhost, saveGhost, ghostAt, CUP_WORLDS, cupRoute, getCup, cupDone, cupTable, recordCupRace, type Checkpoint, type Ghost, type Cup } from './race';
+import { buildCheckpoints, BONUS_M, makeWind, seeded, loadGhost, saveGhost, ghostAt, CUP_WORLDS, cupRoute, getCup, cupDone, cupTable, recordCupRace, type Checkpoint, type Ghost, type Cup } from './race';
 import { RESPONSES, cadenceTc } from './response';
 import { recordRide, genKm, type RideRec } from './zone';
 import { identity, submitScore } from './online';
@@ -117,10 +117,16 @@ function startRide(cdSec = 3) {
   raceOn = isRace() || online(); finalRank = 0; bots = []; raceLen = 0; checkpoints = []; items = []; windFn = () => 0; rain = false; ghost = null; hideRace(); updateFx([]);
   if (raceOn) {
     raceLen = isFinite(len) ? len : 20000; // la carrera mide lo que la ruta
-    if (online()) { // carrera en vivo: los rivales son las personas de la sala; sin objetos, viento ni lluvia para que sea igual para todos
+    if (online()) { // carrera en vivo: los rivales son las personas de la sala; viento, lluvia y sorteos los reparte la sala
       const others = (net.m?.room?.players ?? []).filter((p) => p.id !== net.m!.me);
       bots = makeBots(others.map((p) => getRider(p.rider).id), rider.ftp, rider.massKg, rider.cda, rider.crr);
       bots.forEach((b, i) => { b.remote = { id: others[i].id, alias: others[i].alias }; });
+      const rnd = seeded(net.m!.seed); windFn = makeWind(rnd); rain = rnd() < 0.35; items = buildGates(raceLen); // misma semilla para todos: mismo viento y lluvia
+      net.m!.onDraw = (m) => {
+        for (const g of items) if (g.d === m.gate) g.taken = true;
+        const who = (id: string) => { const b = bots.find((x) => x.remote?.id === id); return { id: id === net.m!.me ? 'YO' : id, name: id === net.m!.me ? 'YO' : (b?.remote?.alias ?? '?'), d: id === net.m!.me ? distance : (b?.d ?? 0) }; };
+        if (phase === 'running') raffle = { t: 0, d: { item: m.item as ItemId, winner: who(m.winner), target: m.target ? who(m.target) : null }, applied: false, lastIcon: -1 };
+      };
     } else {
       const inCup = app.mode === 'cup' && cup, ids = inCup ? cup!.botIds : pickBotIds(rider.rider), pct = inCup ? cup!.rivalPct : o.rivalPct;
       bots = makeBots(ids, rider.ftp * (pct / 100), rider.massKg, rider.cda, rider.crr);
@@ -259,7 +265,7 @@ function applyDraw(d: Draw) {
   const it = ITEMS[d.item], rec = it.good ? d.winner : d.target;
   if (rec) {
     if (rec.id === 'YO') { myFx.id = d.item; myFx.left = EFFECT_S; }
-    else { const b = bots.find((x) => x.def.id === rec.id); if (b) { b.fxMul = it.mul; b.fxLeft = EFFECT_S; } }
+    else { const b = bots.find((x) => (x.remote?.id ?? x.def.id) === rec.id); if (b) { b.fxMul = it.mul; b.fxLeft = EFFECT_S; } }
   }
   const me = d.winner.id === 'YO' || d.target?.id === 'YO';
   sfx(me ? (it.good ? 'pickup' : 'attack') : 'click');
@@ -326,7 +332,7 @@ function tick(now: number) {
     if (raceOn) {
       distance += crossCheckpoints(before, distance, 'YO');
       for (const cp of checkpoints) if (!cp.warned && cp.d - distance < 450 && cp.d > distance) { cp.warned = true; toastOnce(`${cp.label} EN 450 M`, 3000); sfx('sprint'); }
-      for (const it of items) if (!it.taken && before < it.d && distance >= it.d) {
+      for (const it of items) if (!online() && !it.taken && before < it.d && distance >= it.d) {
         it.taken = true;
         if (!raffle) raffle = { t: 0, d: draw([{ id: 'YO', name: 'YO', d: distance }, ...bots.filter((x) => x.finishT === null).map((x) => ({ id: x.def.id, name: x.def.name, d: x.d }))]), applied: false, lastIcon: -1 };
       }
@@ -335,7 +341,7 @@ function tick(now: number) {
         if (b.remote) { // jugador humano: posicion estimada a partir de lo ultimo que mando
           const rp = net.m?.remotes.get(b.remote.id);
           if (rp) { const target = Multi.dAt(rp, now); b.v = rp.v; b.d += (Math.max(b.d, target) - b.d) * Math.min(1, dt * 10); if (rp.secs !== null) b.finishT = rp.secs; }
-          b.phase2 += (b.v / 2.1) * Math.PI * 2 * dt / 2.2; continue;
+          b.phase2 += (b.v / 2.1) * Math.PI * 2 * dt / 2.2; if (b.fxLeft > 0) b.fxLeft -= dt; continue;
         }
         const prev = b.d; b.hot = checkpoints.some((cp) => cp.d - b.d > 0 && cp.d - b.d < 450) ? 1 : 0;
         let gapAhead = distance > b.d ? distance - b.d : 99; for (const o2 of bots) if (o2 !== b && o2.d > b.d && o2.d - b.d < gapAhead) gapAhead = o2.d - b.d;
@@ -375,7 +381,7 @@ function tick(now: number) {
   // panel de condiciones
   const fx: { t: string; c?: 'on' | 'good' | 'bad' }[] = [];
   if (raceOn && phase !== 'done') {
-    if (o.wind) fx.push({ t: Math.abs(wind) < 0.4 ? 'VIENTO: NULO' : `VIENTO ${wind > 0 ? 'DE CARA' : 'DE COLA'} ${Math.abs(wind).toFixed(0)}M/S`, c: wind > 1.5 ? 'bad' : wind < -1.5 ? 'good' : undefined });
+    if (o.wind || online()) fx.push({ t: Math.abs(wind) < 0.4 ? 'VIENTO: NULO' : `VIENTO ${wind > 0 ? 'DE CARA' : 'DE COLA'} ${Math.abs(wind).toFixed(0)}M/S`, c: wind > 1.5 ? 'bad' : wind < -1.5 ? 'good' : undefined });
     if (rain) fx.push({ t: 'LLUVIA', c: 'bad' });
     if (drafting > 0.05) fx.push({ t: `A RUEDA -${Math.round(38 * drafting)}%`, c: 'good' });
   }
