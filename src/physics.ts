@@ -8,6 +8,8 @@ export interface RiderConfig {
   crr: number; // resistencia a la rodadura
 }
 
+/** Peso de la bici y el equipo (kg): el PESO que escribe el usuario es solo el del ciclista. */
+export const BIKE_KG = 8;
 export const defaultRider: RiderConfig = { massKg: 80, cda: 0.32, crr: 0.004 };
 
 /** Avanza un paso dt (s). Devuelve la nueva velocidad (m/s). grade en fraccion (0.05 = 5 %). */

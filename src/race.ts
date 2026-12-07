@@ -35,7 +35,7 @@ export function seeded(seed: number): () => number {
 }
 export function makeWind(rnd: () => number = Math.random): (d: number) => number {
   const a = rnd() * 6.28, b = rnd() * 6.28;
-  return (d) => Math.max(-4, Math.min(4, 2.6 * Math.sin(d / 2300 + a) + 1.6 * Math.sin(d / 760 + b)));
+  return (d) => 0.7 * Math.max(-4, Math.min(4, 2.6 * Math.sin(d / 2300 + a) + 1.6 * Math.sin(d / 760 + b))); // max ~2,8 m/s
 }
 
 // ---------- fantasma (tu mejor marca por ruta) ----------

@@ -53,6 +53,7 @@ export function makeBots(ids: string[], ftp: number, massKg: number, cda: number
 
 export interface BotCtx { t: number; dt: number; finish: number; wind: number; crrMul: number; gapAhead: number; gapPlayer: number; }
 const MOOD_MUL: Record<Mood, number> = { steady: 1.02, easy: 0.93, sit: 0.95, push: 1.14 };
+const PACE = 0.93; // los multiplicadores de caracter y humor suman ~+7 % de media: asi la media real coincide con el % elegido
 const THR = 0.88; // la potencia media del rival es ~88 % de su umbral real: lo que gasta por encima sale de su reserva
 /** Decide la actitud del siguiente rato segun terreno, caracter, reserva y distancia a ti. */
 function chooseMood(b: Bot, g: number, c: BotCtx): Mood {
@@ -84,7 +85,7 @@ export function stepBot(b: Bot, c: BotCtx): 'attack' | undefined {
   }
   const surge = 1 + 0.04 * Math.sin(t / 19 + b.phase), start = t < 8 ? 1.35 : 1;
   const draft = c.gapAhead > 1.5 && c.gapAhead < 14 ? 1 - (c.gapAhead - 1.5) / 12.5 : 0; // a rueda de alguien (o de ti)
-  let pw = b.ftp * b.effort * terrain * (1 + (climb > 0 ? 0.16 : 0.45) * climb) * MOOD_MUL[b.mood] * surge * start;
+  let pw = b.ftp * PACE * b.effort * terrain * (1 + (climb > 0 ? 0.16 : 0.45) * climb) * MOOD_MUL[b.mood] * surge * start;
   if (b.mood === 'sit' && draft > 0.3) pw *= 0.95;          // cómodo a rueda
   if (b.attackLeft > 0) pw *= 1.22; else if (b.tired > 0) pw *= 0.93;
   if (b.hot > 0) pw = Math.max(pw, b.ftp * (0.95 + 0.25 * b.style.sp * (b.style.sp - 0.9)) * b.style.sp); // sprint / premio de montana
