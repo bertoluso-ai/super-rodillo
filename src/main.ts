@@ -113,7 +113,7 @@ function currentWorkout(): Workout | null {
 }
 const online = () => app.mode === 'online';
 function startRide(cdSec = 3) {
-  virtGears = false; drive.reset();
+  virtGears = false; drive.reset(); simTrim = 0; pSm = 0;
   exportGeo = geoAt(getCourse()); workout = currentWorkout(); resetSession(); screen = 'ride'; showScreen('ride'); music('race'); void keepAwake(true);
   const o = app.opts, len = getCourse().length;
   raceOn = isRace() || online(); finalRank = 0; bots = []; raceLen = 0; checkpoints = []; items = []; windFn = () => 0; rain = false; ghost = null; hideRace(); updateFx([]);
@@ -266,7 +266,7 @@ function downloadShots() {
 }
 $('sm-fotos').addEventListener('click', downloadShots);
 // ---- telemetria: CSV a 4 Hz (tecla L) para ver el desfase real entre lo que se pide y lo que hace el rodillo ----
-const telem: string[] = ['t_s,fase,cad_rpm,cad_filtrada,potencia_w,marcha,pendiente_pct,speed_ms,effspeed_ms,objetivo_w,enviado_w,viento_ms,rebufo,control,pend_efectiva_pct,escala_sim'];
+const telem: string[] = ['t_s,fase,cad_rpm,cad_filtrada,potencia_w,marcha,pendiente_pct,speed_ms,effspeed_ms,objetivo_w,enviado_w,viento_ms,rebufo,control,pend_efectiva_pct,escala_sim,rodillo_ms,r_fisica,p_objetivo_w,ajuste_pct'];
 let lastTel = 0;
 const SIM_REF = 2.6; // relacion (plato/pinon) con la que el rodillo reproduce la fuerza real; es una referencia, no una marcha del juego
 // Relacion fisica real (plato/pinon) de tu rodillo: velocidad de la rueda del rodillo / vueltas de pedal. Se mide sola y se compensa,
@@ -278,6 +278,7 @@ function physSample(speedMs: number, cad: number) {
   const r = speedMs / ((cad / 60) * 2.1); if (r < 1 || r > 7) return;
   rPhys += (r - rPhys) * 0.02;
 }
+let simTrim = 0, pSm = 0, pStar = 0; // correccion lenta (en pendiente) para que la potencia real iguale a la de una bici; pStar = potencia objetivo
 let simScale = Math.max(0.3, Math.min(3, parseFloat(localStorage.getItem('rodillo.simscale') ?? '1') || 1));
 function downloadTelemetry() {
   if (telem.length < 2) { toast('Sin telemetría: pedalea primero', 2500); return; }
@@ -397,9 +398,13 @@ function tick(now: number) {
     const m = rider.massKg + BIKE_KG, th = Math.atan(smoothGrade), va = vk + wind;
     const fWheel = cfg.massKg * G * Math.sin(th) + cfg.crr * cfg.massKg * G * Math.cos(th) + 0.5 * (cfg.rho ?? 1.225) * cfg.cda * va * Math.abs(va);
     const vt = virt || trainerV < 1 ? (cadence / 60) * rPhys * 2.1 : trainerV, ft = fWheel * (virt ? drive.ratio / rPhys : 1) * simScale;
-    const x = (ft - 0.004 * m * G - 0.2 * vt * vt) / (m * G), raw = Math.tan(Math.asin(Math.max(-0.3, Math.min(0.45, x))));
+    // Lazo lento de ajuste: la potencia que una bici de verdad necesitaria a esa velocidad (P*) frente a la que medimos. Corrige lo que no sabemos
+    // del rodillo (su masa interna, su volante, la marcha fisica) sin que se note en el pedaleo: constante de tiempo de unos 5 s.
+    pStar = fWheel * vk * simScale; pSm += (power - pSm) * Math.min(1, dt / 1.5);
+    if (phase === 'running' && cadence > 40 && vt > 3) simTrim = Math.max(-0.05, Math.min(0.05, simTrim + ((pStar - pSm) / vt / (m * G)) * Math.min(1, dt / 5)));
+    const x = (ft - 0.004 * m * G - 0.2 * vt * vt) / (m * G) + simTrim, raw = Math.tan(Math.asin(Math.max(-0.3, Math.min(0.45, x))));
     const tc = RESPONSES[app.response].gradeTc; simSmooth += (raw - simSmooth) * (tc > 0 ? Math.min(1, dt / tc) : 1); gEff = simSmooth;
-  } else simSmooth = 0;
+  } else { simSmooth = 0; simTrim = 0; pStar = 0; }
   if (phase === 'running') {
     smoothCad = cadence; speed = stepSpeed(speed, power, smoothGrade, cfg, dt, wind);
     const before = distance, turboOn = !raceOn || (o.turbo && !online()), boost = workout ? 1 : turbo.update(dt, power, rider.ftp, turboOn); // turbo: solo fuera de los entrenos
@@ -449,7 +454,7 @@ function tick(now: number) {
   if (phase === 'running') autosave(now);
   if (phase === 'running' && now - lastTel >= 250) {
     lastTel = now;
-    telem.push([elapsed.toFixed(2), 'run', cadence.toFixed(1), smoothCad.toFixed(1), Math.round(power), drive.gear, (smoothGrade * 100).toFixed(2), speed.toFixed(2), effSpeed.toFixed(2), target === null ? '' : Math.round(target), trainer.sentW ?? '', wind.toFixed(2), drafting.toFixed(2), simGear ? 'SIM' : 'POT', (gEff * 100).toFixed(2), simScale.toFixed(2)].join(','));
+    telem.push([elapsed.toFixed(2), 'run', cadence.toFixed(1), smoothCad.toFixed(1), Math.round(power), drive.gear, (smoothGrade * 100).toFixed(2), speed.toFixed(2), effSpeed.toFixed(2), target === null ? '' : Math.round(target), trainer.sentW ?? '', wind.toFixed(2), drafting.toFixed(2), simGear ? 'SIM' : 'POT', (gEff * 100).toFixed(2), simScale.toFixed(2), trainerV.toFixed(2), rPhys.toFixed(2), pStar.toFixed(0), (simTrim * 100).toFixed(2)].join(','));
     if (telem.length > 60000) telem.splice(1, 4000);
   }
 
