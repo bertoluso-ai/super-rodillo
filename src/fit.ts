@@ -4,22 +4,23 @@ import type { Sample } from './recorder';
 import type { GeoPoint } from './course';
 
 const FIT_EPOCH = 631065600; // 1989-12-31 en segundos Unix
-const ENUM = 0x00, UINT8 = 0x02, UINT16 = 0x84, SINT32 = 0x85, UINT32 = 0x86, UINT32Z = 0x8c;
+const STRING = 0x07, ENUM = 0x00, UINT8 = 0x02, UINT16 = 0x84, SINT32 = 0x85, UINT32 = 0x86, UINT32Z = 0x8c;
 const SIZE: Record<number, number> = { [ENUM]: 1, [UINT8]: 1, [UINT16]: 2, [SINT32]: 4, [UINT32]: 4, [UINT32Z]: 4 };
 const INVALID: Record<number, number> = { [ENUM]: 0xff, [UINT8]: 0xff, [UINT16]: 0xffff, [SINT32]: 0x7fffffff, [UINT32]: 0xffffffff, [UINT32Z]: 0 };
 
-type Field = [num: number, type: number];
+type Field = [num: number, type: number, size?: number];
 class Writer {
   bytes: number[] = [];
   /** Mensaje de definicion + (mas tarde) mensajes de datos con ese tipo local. */
   define(local: number, global: number, fields: Field[]) {
     this.bytes.push(0x40 | local, 0, 0, global & 0xff, global >> 8, fields.length);
-    for (const [n, t] of fields) this.bytes.push(n, SIZE[t], t);
+    for (const [n, t, z] of fields) this.bytes.push(n, z ?? SIZE[t], t);
   }
-  data(local: number, fields: Field[], values: (number | null)[]) {
+  data(local: number, fields: Field[], values: (number | string | null)[]) {
     this.bytes.push(local);
-    fields.forEach(([, t], i) => {
-      let v = values[i]; if (v === null || v === undefined || !isFinite(v)) v = INVALID[t];
+    fields.forEach(([, t, z], i) => {
+      if (t === STRING) { const b = new TextEncoder().encode(String(values[i] ?? '')).slice(0, (z ?? 1) - 1); for (let k = 0; k < (z ?? 1); k++) this.bytes.push(b[k] ?? 0); return; }
+      let v = values[i] as number | null; if (v === null || v === undefined || !isFinite(v)) v = INVALID[t];
       v = Math.round(v); const n = SIZE[t]; if (t === SINT32 && v < 0) v += 0x100000000;
       for (let b = 0; b < n; b++) this.bytes.push(Math.floor(v / 2 ** (8 * b)) & 0xff);
     });
@@ -35,7 +36,7 @@ function crc16(data: number[], crc = 0) {
 }
 const semi = (deg: number) => (deg * 2147483648) / 180;
 
-export interface FitInfo { startMs: number; gainM: number; avgPower: number; maxPower: number; }
+export interface FitInfo { startMs: number; gainM: number; avgPower: number; maxPower: number; name?: string; }
 export function buildFit(samples: Sample[], geo: ((d: number) => GeoPoint) | null, info: FitInfo): Uint8Array {
   const w = new Writer(), ts = (ms: number) => Math.floor(ms / 1000) - FIT_EPOCH, t0 = ts(info.startMs);
   const last = samples[samples.length - 1], total = last ? last.t : 0, dist = last ? last.distanceM : 0;
@@ -57,9 +58,9 @@ export function buildFit(samples: Sample[], geo: ((d: number) => GeoPoint) | nul
 
   const lap: Field[] = [[253, UINT32], [2, UINT32], [7, UINT32], [8, UINT32], [9, UINT32]];
   w.define(3, 19, lap); w.data(3, lap, [tEnd, t0, total * 1000, total * 1000, dist * 100]);
-  const ses: Field[] = [[253, UINT32], [2, UINT32], [7, UINT32], [8, UINT32], [9, UINT32], [5, ENUM], [6, ENUM], [14, UINT16], [20, UINT16], [21, UINT16], [22, UINT16], [25, UINT16], [26, UINT16], [0, ENUM], [1, ENUM]];
+  const ses: Field[] = [[253, UINT32], [2, UINT32], [7, UINT32], [8, UINT32], [9, UINT32], [5, ENUM], [6, ENUM], [14, UINT16], [20, UINT16], [21, UINT16], [22, UINT16], [25, UINT16], [26, UINT16], [0, ENUM], [1, ENUM], [110, STRING, 40]];
   w.define(4, 18, ses);
-  w.data(4, ses, [tEnd, t0, total * 1000, total * 1000, dist * 100, 2, 58, total ? (dist / total) * 1000 : 0, info.avgPower, info.maxPower, info.gainM, 0, 1, 8, 1]); // deporte 2 = ciclismo, subdeporte 58 = VIRTUAL
+  w.data(4, ses, [tEnd, t0, total * 1000, total * 1000, dist * 100, 2, 58, total ? (dist / total) * 1000 : 0, info.avgPower, info.maxPower, info.gainM, 0, 1, 8, 1, info.name ?? '']); // deporte 2 = ciclismo, subdeporte 58 = VIRTUAL
   const act: Field[] = [[253, UINT32], [0, UINT32], [1, UINT16], [2, ENUM], [3, ENUM], [4, ENUM]];
   w.define(5, 34, act); w.data(5, act, [tEnd, total * 1000, 1, 0, 26, 1]);
 

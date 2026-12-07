@@ -2,6 +2,8 @@ import { buildFit } from './fit';
 // Graba la actividad (1 muestra/s) y la exporta como TCX (vatios y cadencia incluidos).
 export interface Sample { t: number; powerW: number; cadenceRpm: number; speedMs: number; distanceM: number; hr: number; }
 
+/** Nombre de archivo: el titulo de la actividad (sin tildes ni signos raros) o, si no hay, la fecha. */
+const fileStem = (title: string, startMs: number) => (title ? title.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w .-]+/g, '').trim() : '') || `rodillo-${new Date(startMs).toISOString().slice(0, 16).replace(/[:T]/g, '-')}`;
 export class Recorder {
   samples: Sample[] = [];
   private startedAt = 0;
@@ -39,12 +41,12 @@ export class Recorder {
   }
 
   /** FIT como ciclismo virtual: Strava lo clasifica solo como "Virtual Ride", con mapa y perfil si la ruta tiene coordenadas. */
-  downloadFit(geo: ((d: number) => { lat: number; lon: number; alt: number }) | null = null, gainM = 0) {
+  downloadFit(geo: ((d: number) => { lat: number; lon: number; alt: number }) | null = null, gainM = 0, title = '') {
     const st = this.stats();
-    const bytes = buildFit(this.samples, geo, { startMs: this.startedAt, gainM, avgPower: st.avgPower, maxPower: st.maxPower });
+    const bytes = buildFit(this.samples, geo, { startMs: this.startedAt, gainM, avgPower: st.avgPower, maxPower: st.maxPower, name: title });
     const blob = new Blob([bytes.buffer as ArrayBuffer], { type: 'application/octet-stream' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
-    a.download = `rodillo-${new Date(this.startedAt).toISOString().slice(0, 16).replace(/[:T]/g, '-')}.fit`;
+    a.download = `${fileStem(title, this.startedAt)}.fit`;
     a.click(); URL.revokeObjectURL(a.href);
   }
 
@@ -52,7 +54,7 @@ export class Recorder {
     const blob = new Blob([this.toTcx(name, geo)], { type: 'application/vnd.garmin.tcx+xml' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `rodillo-${new Date(this.startedAt).toISOString().slice(0, 16).replace(/[:T]/g, '-')}.tcx`;
+    a.download = `${fileStem(name, this.startedAt)}.tcx`;
     a.click(); URL.revokeObjectURL(a.href);
   }
 }

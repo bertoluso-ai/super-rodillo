@@ -237,7 +237,13 @@ function drawPodium(cv: HTMLCanvasElement, defs: { id: string }[]) {
     g.drawImage(riderPortrait(d), s.x, cv.height - s.h - 32);
   }
 }
-const exportLast = () => recorder.downloadFit(exportGeo, gain); // FIT: ciclismo virtual con mapa, el que Strava reconoce como Virtual Ride
+/** Titulo de la actividad: "mundo - rutina" (p. ej. "Pradera 30 km - Carrera"). */
+function activityTitle(): string {
+  const c = cup && app.mode === 'cup' ? ` ${cup.results.length}/4` : '';
+  const kind = workout ? workout.name : app.mode === 'race' ? 'Carrera' : app.mode === 'cup' ? 'Copa' + c : app.mode === 'online' ? 'Carrera online' : 'Rodada libre';
+  return `${getCourse().name} - ${kind}`;
+}
+const exportLast = () => recorder.downloadFit(exportGeo, gain, activityTitle()); // FIT: ciclismo virtual con mapa, el que Strava reconoce como Virtual Ride
 // ---- fotos de la rodada: para subirlas a mano a la actividad de Strava (el FIT no admite imagenes) ----
 const shots: Blob[] = []; let pendingShot = false, halfShot = false;
 function snap() {
@@ -255,7 +261,7 @@ function downloadShots() {
   if (!pod.hidden) { const o = document.createElement('canvas'); o.width = 960; o.height = 432; const g = o.getContext('2d')!; g.imageSmoothingEnabled = false; g.fillStyle = '#101018'; g.fillRect(0, 0, 960, 432); g.drawImage(pod, 0, 0, 960, 432); o.toBlob((b) => { add(b); save(); }, 'image/png'); } else save();
 }
 $('sm-fotos').addEventListener('click', downloadShots);
-const exportTcx = () => recorder.download(workout?.name ?? 'Rodada libre', exportGeo);
+const exportTcx = () => recorder.download(activityTitle(), exportGeo);
 
 $('b-pause').addEventListener('click', togglePause);
 $('b-finish').addEventListener('click', () => finish('Sesión finalizada'));
