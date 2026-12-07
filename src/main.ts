@@ -275,7 +275,7 @@ function downloadTelemetry() {
 }
 window.addEventListener('keydown', (e) => {
   if (screen !== 'ride' || e.target instanceof HTMLInputElement) return;
-  if (e.key === 'c' || e.key === 'C') { app.gearCtl = app.gearCtl === 'sim' ? 'erg' : 'sim'; saveApp(); toast(app.gearCtl === 'sim' ? 'CONTROL SIM (EXPERIMENTAL): el rodillo calcula la resistencia' : 'CONTROL ERG: el juego pide la potencia', 3500); }
+  if (e.key === 'c' || e.key === 'C') { app.gearCtl = app.gearCtl === 'sim' ? 'erg' : 'sim'; saveApp(); toast(app.gearCtl === 'sim' ? 'CONTROL SIMULACION (PRUEBA): el rodillo calcula la resistencia' : 'CONTROL POTENCIA: el juego pide vatios al rodillo', 3500); }
   if (e.key === '[' || e.key === ']') { simScale = Math.max(0.3, Math.min(3, +(simScale + (e.key === ']' ? 0.05 : -0.05)).toFixed(2))); localStorage.setItem('rodillo.simscale', String(simScale)); toast(`ESCALA SIM ${simScale.toFixed(2)}`, 1500); }
 });
 window.addEventListener('keydown', (e) => { if ((e.key === 'l' || e.key === 'L') && !(e.target instanceof HTMLInputElement)) downloadTelemetry(); });
@@ -446,7 +446,7 @@ function tick(now: number) {
   if (phase === 'running') autosave(now);
   if (phase === 'running' && now - lastTel >= 250) {
     lastTel = now;
-    telem.push([elapsed.toFixed(2), 'run', cadence.toFixed(1), smoothCad.toFixed(1), Math.round(power), drive.gear, (smoothGrade * 100).toFixed(2), dbgVk.toFixed(2), dbgCoast.toFixed(2), speed.toFixed(2), effSpeed.toFixed(2), target === null ? '' : Math.round(target), trainer.sentW ?? '', wind.toFixed(2), drafting.toFixed(2), simGear ? 'SIM' : 'ERG', (gEff * 100).toFixed(2), simScale.toFixed(2)].join(','));
+    telem.push([elapsed.toFixed(2), 'run', cadence.toFixed(1), smoothCad.toFixed(1), Math.round(power), drive.gear, (smoothGrade * 100).toFixed(2), dbgVk.toFixed(2), dbgCoast.toFixed(2), speed.toFixed(2), effSpeed.toFixed(2), target === null ? '' : Math.round(target), trainer.sentW ?? '', wind.toFixed(2), drafting.toFixed(2), simGear ? 'SIM' : 'POT', (gEff * 100).toFixed(2), simScale.toFixed(2)].join(','));
     if (telem.length > 60000) telem.splice(1, 4000);
   }
 
@@ -478,7 +478,7 @@ function tick(now: number) {
   if (turbo.extraLeft > 0) fx.push({ t: `VIENTO DE COLA ${Math.ceil(turbo.extraLeft)}S`, c: 'good' });
   if (ghost && phase !== 'done') { const gd = ghostAt(ghost, elapsed, course.length), s = Math.round((gd - distance) / Math.max(speed, 3)); fx.push({ t: `FANTASMA ${s > 0 ? '+' : s < 0 ? '-' : ''}${Math.abs(s)}S`, c: s > 0 ? 'bad' : 'good' }); }
   if (app.routeId === 'lab.gpx' && phase !== 'done') {
-    fx.push({ t: `LAB · CONTROL ${simGear ? 'SIM' : 'ERG'} (C)`, c: 'on' }); if (simGear) fx.push({ t: `ESCALA ${simScale.toFixed(2)} ( [ ] )` });
+    fx.push({ t: `LAB · ${simGear ? 'SIMULACION' : 'POTENCIA'} (C)`, c: 'on' }); if (simGear) fx.push({ t: `ESCALA ${simScale.toFixed(2)} ( [ ] )` });
     fx.push({ t: `PEDAL ${Math.round(power)} W · TEORICO ${Math.round(powerRequired(speed, smoothGrade, cfg, wind))} W` });
   }
   updateFx(screen === 'ride' ? fx : []);
