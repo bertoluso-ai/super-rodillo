@@ -440,6 +440,7 @@ function tick(now: number) {
   let target: number | null = simOn ? null : phase === 'running' ? erg : phase === 'ready' || phase === 'countdown' ? 20 : null;
   trainer.setTargetPower(target);
   if (target === null) { if (simOn) trainer.setSim?.(phase === 'running' ? gEff : 0); else trainer.setGrade(smoothGrade); }
+  $('h-gearbox').classList.toggle('off', trainer.controllable && !workout && !click && !virtGears); // marchas fisicas: el indicador virtual no se usa
   if (phase === 'running') autosave(now);
   if (phase === 'running' && now - lastTel >= 250) {
     lastTel = now;
