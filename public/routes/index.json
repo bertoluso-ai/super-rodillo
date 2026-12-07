@@ -110,5 +110,12 @@
     "theme": "alpine",
     "short": "50 KM +1000M",
     "world": 4
+  },
+  {
+    "name": "Laboratorio del rodillo",
+    "file": "lab.gpx",
+    "theme": "flanders",
+    "short": "LAB",
+    "world": 9
   }
 ]

@@ -1,6 +1,6 @@
 import './style.css';
 import { World } from './world';
-import { stepSpeed, powerRequired, draftFactor, draftAt, airDensity, BIKE_KG } from './physics';
+import { G, stepSpeed, powerRequired, draftFactor, draftAt, airDensity, BIKE_KG } from './physics';
 import { loadProfile, saveProfile } from './profile';
 import { getRider } from './riders';
 import { Recorder } from './recorder';
@@ -10,7 +10,7 @@ import { Drivetrain } from './gears';
 import { ZwiftClick } from './zwiftclick';
 import { HeartRateMonitor } from './hrm';
 import { FtmsTrainer, KeyboardTrainer, type Trainer } from './trainer';
-import { app, specOf, isRace } from './state';
+import { app, saveApp, specOf, isRace } from './state';
 import { makeBots, pickBotIds, stepBot, type Bot } from './bots';
 import { buildCheckpoints, BONUS_S, makeWind, seeded, loadGhost, saveGhost, ghostAt, CUP_WORLDS, cupRoute, getCup, cupDone, cupTable, recordCupRace, type Checkpoint, type Ghost, type Cup } from './race';
 import { RESPONSES, cadenceTc } from './response';
@@ -139,7 +139,7 @@ function startRide(cdSec = 3) {
   if (!workout && isFinite(len) && o.ghost && !online()) ghost = loadGhost(app.routeId);
   const defs = bots.map((b) => b.def); if (ghost) defs.push(getRider(rider.rider));
   world.setBots(defs, ghost ? defs.length - 1 : -1); world.setItems(items); world.setMarks([...checkpoints.map((c) => ({ d: c.d, label: c.label })), ...(isFinite(len) && !workout ? [{ d: raceOn ? raceLen : len, label: 'META', finish: true }] : [])]); world.setRain(rain); $('rain').hidden = !rain;
-  if (raceOn) { phase = 'countdown'; cdLeft = cdSec; sfx('beep'); }
+  if (raceOn) { phase = 'countdown'; cdLeft = cdSec; sfx('beep'); if (checkpoints.length) toast('HOY: ' + checkpoints.map((c) => `${c.kind === 'kom' ? 'MONTAÑA' : 'META VOLANTE'} KM ${(c.d / 1000).toFixed(1)}`).join(' · ') + ` · BONIF. ${BONUS_S.join('/')} S`, 7000); }
   $('summary').hidden = true; $('b-pause').textContent = 'PAUSA';
 }
 /** Copa guardada: corre la siguiente carrera pendiente (una por mundo). Falso si no hay copa valida. */
@@ -147,8 +147,9 @@ async function startCup(): Promise<boolean> {
   const c = getCup(app.cupId); if (!c || cupDone(c)) return false;
   cup = c; app.routeId = cupRoute(c.results.length, c.km); await applyRoute(); startRide(); return true;
 }
+let labPrev: { routeId: string; mode: typeof app.mode } | null = null;
 function toMenu() {
-  net.m?.close(); net.m = null;
+  net.m?.close(); net.m = null; if (labPrev) { app.routeId = labPrev.routeId; app.mode = labPrev.mode; labPrev = null; }
   void keepAwake(false); trainer.setTargetPower(null); screen = 'menu'; $('summary').hidden = true; bigText(''); updateFx([]); $('rain').hidden = true; world.setRain(false); music('menu'); showScreen('select');
 }
 function togglePause() {
@@ -263,13 +264,20 @@ function downloadShots() {
 }
 $('sm-fotos').addEventListener('click', downloadShots);
 // ---- telemetria: CSV a 4 Hz (tecla L) para ver el desfase real entre lo que se pide y lo que hace el rodillo ----
-const telem: string[] = ['t_s,fase,cad_rpm,cad_filtrada,potencia_w,marcha,pendiente_pct,vk_ms,coast_ms,speed_ms,effspeed_ms,objetivo_w,enviado_w,viento_ms,rebufo'];
+const telem: string[] = ['t_s,fase,cad_rpm,cad_filtrada,potencia_w,marcha,pendiente_pct,vk_ms,coast_ms,speed_ms,effspeed_ms,objetivo_w,enviado_w,viento_ms,rebufo,control,pend_efectiva_pct,escala_sim'];
 let lastTel = 0, dbgVk = 0, dbgCoast = 0;
+const SIM_REF = 2.6; // relacion (plato/pinon) con la que el rodillo reproduce la fuerza real; es una referencia, no una marcha del juego
+let simScale = Math.max(0.3, Math.min(3, parseFloat(localStorage.getItem('rodillo.simscale') ?? '1') || 1));
 function downloadTelemetry() {
   if (telem.length < 2) { toast('Sin telemetría: pedalea primero', 2500); return; }
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([telem.join(String.fromCharCode(10))], { type: 'text/csv' }));
   a.download = `telemetria-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
+window.addEventListener('keydown', (e) => {
+  if (screen !== 'ride' || e.target instanceof HTMLInputElement) return;
+  if (e.key === 'c' || e.key === 'C') { app.gearCtl = app.gearCtl === 'sim' ? 'erg' : 'sim'; saveApp(); toast(app.gearCtl === 'sim' ? 'CONTROL SIM (EXPERIMENTAL): el rodillo calcula la resistencia' : 'CONTROL ERG: el juego pide la potencia', 3500); }
+  if (e.key === '[' || e.key === ']') { simScale = Math.max(0.3, Math.min(3, +(simScale + (e.key === ']' ? 0.05 : -0.05)).toFixed(2))); localStorage.setItem('rodillo.simscale', String(simScale)); toast(`ESCALA SIM ${simScale.toFixed(2)}`, 1500); }
+});
 window.addEventListener('keydown', (e) => { if ((e.key === 'l' || e.key === 'L') && !(e.target instanceof HTMLInputElement)) downloadTelemetry(); });
 // ---- autoguardado: si se recarga la pagina a mitad de rodada, se puede recuperar el FIT (tecla R) ----
 const AUTOSAVE = 'rodillo.autosave.v1'; let lastSave = 0;
@@ -366,9 +374,20 @@ function tick(now: number) {
   }
   const cfg = { rho: airDensity(altitude(distance)), massKg: rider.massKg + BIKE_KG, cda: rider.cda * (1 - 0.38 * drafting * draftFactor(smoothGrade)), crr: rider.crr * crrMul };
 
+  // Marchas en modo SIM (experimental): el rodillo recibe una pendiente efectiva y calcula el el mismo la resistencia (con su volante).
+  // Pendiente efectiva = la que haria que la FUERZA en el pedal fuese la de la marcha: F_rodillo = F_rueda(v, pendiente real) · (relacion / relacion_ref).
+  const simGear = app.gearCtl === 'sim' && trainer.controllable && !workout;
+  let gEff = 0;
+  if (simGear) {
+    const m = rider.massKg + BIKE_KG, th = Math.atan(smoothGrade), va = speed + wind;
+    const fWheel = cfg.massKg * G * Math.sin(th) + cfg.crr * cfg.massKg * G * Math.cos(th) + 0.5 * (cfg.rho ?? 1.225) * cfg.cda * va * Math.abs(va);
+    const vt = (cadence / 60) * SIM_REF * 2.1, ft = fWheel * (drive.ratio / SIM_REF) * simScale;
+    const x = (ft - 0.004 * m * G - 0.2 * vt * vt) / (m * G); gEff = Math.tan(Math.asin(Math.max(-0.3, Math.min(0.45, x))));
+
+  }
   let gearTarget: number | null = null;
   if (phase === 'running') {
-    if (erg === null && trainer.controllable) {
+    if (erg === null && trainer.controllable && !simGear) {
       // Marchas virtuales: cadencia y marcha fijan la velocidad; el rodillo ofrece la potencia que exige.
       smoothCad += (cadence - smoothCad) * Math.min(1, dt / cadenceTc(app.response, Math.abs(cadence - smoothCad)));
       const vk = drive.speedAt(smoothCad), coast = stepSpeed(speed, 0, smoothGrade, cfg, dt, wind); dbgVk = vk; dbgCoast = coast;
@@ -390,7 +409,10 @@ function tick(now: number) {
     if (online() && net.m) net.m.pos(distance, effSpeed, now);
     if (raceOn) {
       myBonus += crossCheckpoints(before, distance, 'YO');
-      for (const cp of checkpoints) if (!cp.warned && cp.d - distance < 450 && cp.d > distance) { cp.warned = true; toastOnce(`${cp.label} EN 450 M`, 3000); sfx('sprint'); }
+      for (const cp of checkpoints) { // avisos escalonados: 1,5 km, 800 m, 400 m y 150 m
+        const left = cp.d - distance, marks = [1500, 800, 400, 150];
+        while (cp.stage < marks.length && left > 0 && left < marks[cp.stage]) { const m = marks[cp.stage++]; toastOnce(`${cp.label} EN ${m >= 1000 ? (m / 1000).toFixed(1) + ' KM' : m + ' M'} · BONIF. ${BONUS_S.join('/')} S`, m <= 400 ? 3500 : 4500); sfx('sprint'); }
+      }
       for (const it of items) if (!online() && !it.taken && before < it.d && distance >= it.d) {
         it.taken = true;
         if (!raffle) raffle = { t: 0, d: draw([{ id: 'YO', name: 'YO', d: distance }, ...bots.filter((x) => x.finishT === null).map((x) => ({ id: x.def.id, name: x.def.name, d: x.d }))]), applied: false, lastIcon: -1 };
@@ -413,17 +435,18 @@ function tick(now: number) {
   const resp = RESPONSES[app.response];
   if (resp !== tunedFor) { tunedFor = resp; trainer.tune?.(resp.intervalMs, resp.deadbandW); }
   // antes de arrancar el rodillo ya esta en modo potencia (con una carga minima): al empezar no hay cambio de modo, que costaba 1-2 s
-  let target = phase === 'running' ? (erg ?? gearTarget) : phase === 'ready' || phase === 'countdown' ? 20 : null;
+  const simOn = simGear && (phase === 'running' || phase === 'ready' || phase === 'countdown');
+  let target = simOn ? null : phase === 'running' ? (erg ?? gearTarget) : phase === 'ready' || phase === 'countdown' ? 20 : null;
   if (target !== null && erg === null && resp.slewWps > 0) { // modo suave: la resistencia sube y baja con rampa
     if (slewed === null) slewed = target; else slewed += Math.max(-resp.slewWps * 5 * dt, Math.min(resp.slewWps * dt, target - slewed)); // sube con rampa, pero la carga se quita rapido
     target = slewed;
   } else slewed = null;
   trainer.setTargetPower(target);
-  if (target === null) trainer.setGrade(smoothGrade);
+  if (target === null) { if (simOn) trainer.setSim?.(phase === 'running' ? gEff : 0); else trainer.setGrade(smoothGrade); }
   if (phase === 'running') autosave(now);
   if (phase === 'running' && now - lastTel >= 250) {
     lastTel = now;
-    telem.push([elapsed.toFixed(2), 'run', cadence.toFixed(1), smoothCad.toFixed(1), Math.round(power), drive.gear, (smoothGrade * 100).toFixed(2), dbgVk.toFixed(2), dbgCoast.toFixed(2), speed.toFixed(2), effSpeed.toFixed(2), target === null ? '' : Math.round(target), trainer.sentW ?? '', wind.toFixed(2), drafting.toFixed(2)].join(','));
+    telem.push([elapsed.toFixed(2), 'run', cadence.toFixed(1), smoothCad.toFixed(1), Math.round(power), drive.gear, (smoothGrade * 100).toFixed(2), dbgVk.toFixed(2), dbgCoast.toFixed(2), speed.toFixed(2), effSpeed.toFixed(2), target === null ? '' : Math.round(target), trainer.sentW ?? '', wind.toFixed(2), drafting.toFixed(2), simGear ? 'SIM' : 'ERG', (gEff * 100).toFixed(2), simScale.toFixed(2)].join(','));
     if (telem.length > 60000) telem.splice(1, 4000);
   }
 
@@ -436,6 +459,8 @@ function tick(now: number) {
     gear: drive.gear, gearCount: drive.count, gearLabel: drive.label,
     progress: workout ? wTime / workout.totalS : isFinite(course.length) ? distance / course.length : null, workout: wh,
   });
+  const cpb = $('cpbar'), nextCp = raceOn && phase === 'running' ? checkpoints.find((c) => c.d > distance && c.d - distance < 1500) : undefined;
+  cpb.hidden = !nextCp; if (nextCp) { const r = nextCp.d - distance; cpb.className = (nextCp.kind === 'kom' ? 'kom ' : '') + (r < 250 ? 'flash' : ''); cpb.textContent = `${nextCp.label} · ${r >= 1000 ? (r / 1000).toFixed(1) + ' KM' : Math.round(r / 10) * 10 + ' M'} · -${BONUS_S.join('/')} S`; }
   const banner = $('banner');
   const msg = phase === 'ready' ? 'PEDALEA PARA EMPEZAR' : phase === 'paused' ? 'PAUSA' : '';
   banner.hidden = !msg; if (msg) banner.textContent = msg;
@@ -452,6 +477,10 @@ function tick(now: number) {
   }
   if (turbo.extraLeft > 0) fx.push({ t: `VIENTO DE COLA ${Math.ceil(turbo.extraLeft)}S`, c: 'good' });
   if (ghost && phase !== 'done') { const gd = ghostAt(ghost, elapsed, course.length), s = Math.round((gd - distance) / Math.max(speed, 3)); fx.push({ t: `FANTASMA ${s > 0 ? '+' : s < 0 ? '-' : ''}${Math.abs(s)}S`, c: s > 0 ? 'bad' : 'good' }); }
+  if (app.routeId === 'lab.gpx' && phase !== 'done') {
+    fx.push({ t: `LAB · CONTROL ${simGear ? 'SIM' : 'ERG'} (C)`, c: 'on' }); if (simGear) fx.push({ t: `ESCALA ${simScale.toFixed(2)} ( [ ] )` });
+    fx.push({ t: `PEDAL ${Math.round(power)} W · TEORICO ${Math.round(powerRequired(speed, smoothGrade, cfg, wind))} W` });
+  }
   updateFx(screen === 'ride' ? fx : []);
   updateItemFx(myFx.left > 0 ? myFx.id : null, myFx.left);
   if (raffle && screen === 'ride') {
@@ -475,6 +504,7 @@ const ok = (text: string) => ({ text: text.toUpperCase(), ok: true }), off = (te
 await initMenu({
   profile: rider, saveProfile: () => saveProfile(rider), setRider: (id) => world.setRider(getRider(id)),
   connectTrainer, connectClick, connectHrm,
+  startLab: async () => { if (!trainerReady()) { showScreen('title'); return; } labPrev = { routeId: app.routeId, mode: app.mode }; app.mode = 'free'; app.routeId = 'lab.gpx'; await applyRoute(); startRide(); },
   trainerReady: () => trainerReady(), trainerStatus: () => (trainer instanceof FtmsTrainer ? ok(trainer.name) : off(DEV_KEYS ? 'TECLADO' : 'SIN CONECTAR')),
   clickStatus: () => (click ? ok(click.name) : off()),
   hrmStatus: () => (hrm ? ok(hrm.name) : off()),

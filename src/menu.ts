@@ -21,7 +21,7 @@ export interface MenuHooks {
   profile: Profile; saveProfile(): void; setRider(id: string): void;
   connectTrainer(): Promise<string>; connectClick(): Promise<string>; connectHrm(): Promise<string>;
   trainerReady(): boolean; trainerStatus(): Status; clickStatus(): Status; hrmStatus(): Status;
-  start(): void; startOnline(inMs: number): void; exportLast(): void; hasActivity(): boolean;
+  start(): void; startOnline(inMs: number): void; startLab(): void; exportLast(): void; hasActivity(): boolean;
 }
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -82,6 +82,8 @@ function buildItems(): TItem[] {
     { lab: 'MANDO ZWIFT', grp: 'c', st: () => H.clickStatus(), run: conn(() => H.connectClick()) },
     { lab: 'RESPUESTA', half: true, grp: 's', gap: true, st: () => ({ text: RESPONSES[app.response].label, ok: true }), run: () => { app.response = RESPONSE_ORDER[(RESPONSE_ORDER.indexOf(app.response) + 1) % RESPONSE_ORDER.length]; saveApp(); $('tmsg').textContent = `RESPUESTA ${RESPONSES[app.response].label}: ${RESPONSES[app.response].desc}`.toUpperCase(); renderTitle(); } },
     { lab: 'MUSICA', half: true, grp: 's', gap: true, st: () => ({ text: getSong() < 0 ? 'NO' : MENU_SONGS[getSong()].name, ok: getSong() >= 0 }), run: () => { const n = getSong() + 1; setSong(n >= MENU_SONGS.length ? -1 : n); renderTitle(); } },
+    { lab: 'CONTROL', half: true, grp: 's', st: () => ({ text: app.gearCtl === 'sim' ? 'SIM' : 'ERG', ok: true }), run: () => { app.gearCtl = app.gearCtl === 'sim' ? 'erg' : 'sim'; saveApp(); $('tmsg').textContent = (app.gearCtl === 'sim' ? 'SIM (EXPERIMENTAL): EL RODILLO CALCULA LA RESISTENCIA SEGUN LA MARCHA' : 'ERG: EL JUEGO PIDE LA POTENCIA SEGUN CADENCIA Y MARCHA'); renderTitle(); } },
+    { lab: 'LAB RODILLO', half: true, grp: 's', run: () => { if (H.trainerReady()) H.startLab(); else $('tmsg').textContent = noTrainerMsg(); } },
     { lab: 'MI ZONA', half: true, grp: 'n', run: () => showScreen('zone') },
     { lab: 'CLASIFICACION', half: true, grp: 'n', run: () => showScreen('rank') },
     { lab: 'SIGUIENTE', go: true, gap: true, run: () => { if (H.trainerReady()) showScreen('select'); else $('tmsg').textContent = noTrainerMsg(); } },

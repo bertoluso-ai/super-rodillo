@@ -14,6 +14,8 @@ export interface Trainer {
   tune?(intervalMs: number, deadbandW: number): void;
   /** Ultima potencia objetivo enviada de verdad al rodillo (para la telemetria). */
   readonly sentW?: number | null;
+  /** Modo simulacion con una pendiente efectiva (la marcha virtual se traduce en pendiente). null/undefined si no lo soporta. */
+  setSim?(grade: number): void;
 }
 
 export class KeyboardTrainer implements Trainer {
@@ -114,6 +116,17 @@ export class FtmsTrainer implements Trainer {
     b.setInt16(3, Math.round(grade * 10000), true); // pendiente 0.01 %
     b.setUint8(5, 40); // crr 0.004
     b.setUint8(6, 20); // cw 0.20 kg/m = 0.5 * 1.225 * CdA 0.32 (unidad 0.01 kg/m)
+    this.write(b);
+  }
+  private lastSimAt = 0;
+  /** Simulacion con pendiente efectiva (marchas en modo SIM): cambia de ERG a simulacion sin esperar a ninguna otra orden. */
+  setSim(grade: number) {
+    if (!this.control) return;
+    const now = performance.now(), g = Math.max(-0.15, Math.min(0.3, grade));
+    if (now - this.lastSimAt < 150 || (this.lastTarget === null && Math.abs(g - this.lastGrade) < 0.003)) return;
+    this.lastSimAt = now; this.lastTarget = null; this.lastGrade = g;
+    const b = new DataView(new ArrayBuffer(7));
+    b.setUint8(0, 0x11); b.setInt16(1, 0, true); b.setInt16(3, Math.round(g * 10000), true); b.setUint8(5, 40); b.setUint8(6, 20);
     this.write(b);
   }
   setTargetPower(watts: number | null) {

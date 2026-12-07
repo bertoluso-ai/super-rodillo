@@ -2,7 +2,7 @@
 import { elevation } from './course';
 
 // ---------- metas volantes y premio de montana ----------
-export interface Checkpoint { d: number; kind: 'sprint' | 'kom'; label: string; order: string[]; warned: boolean; }
+export interface Checkpoint { d: number; kind: 'sprint' | 'kom'; label: string; order: string[]; warned: boolean; stage: number; }
 export const BONUS_S = [8, 5, 3]; // bonificacion de TIEMPO (s) para los 3 primeros: se descuenta del tiempo final, la distancia fisica no cambia
 
 export function buildCheckpoints(len: number): Checkpoint[] {
@@ -14,7 +14,7 @@ export function buildCheckpoints(len: number): Checkpoint[] {
   fr.forEach((f, i) => {
     let best = f * len, bg = 9;
     for (let d = f * len - 1500; d <= f * len + 1500; d += 50) { const g = Math.abs(grade(d)); if (g < bg) { bg = g; best = d; } }
-    out.push({ d: best, kind: 'sprint', label: `META VOLANTE ${i + 1}`, order: [], warned: false });
+    out.push({ d: best, kind: 'sprint', label: `META VOLANTE ${i + 1}`, order: [], warned: false, stage: 0 });
   });
   // premio de montana: la cima mas alta (maximo local) entre el 15 % y el 90 %
   let top = -1, topE = -1e9;
@@ -22,7 +22,7 @@ export function buildCheckpoints(len: number): Checkpoint[] {
     const e = elevation(d);
     if (e > elevation(d - 600) + 15 && e > elevation(d + 600) + 15 && e > topE) { topE = e; top = d; }
   }
-  if (top > 0) out.push({ d: top, kind: 'kom', label: 'PREMIO DE LA MONTAÑA', order: [], warned: false });
+  if (top > 0) out.push({ d: top, kind: 'kom', label: 'PREMIO DE LA MONTAÑA', order: [], warned: false, stage: 0 });
   return out.sort((a, b) => a.d - b.d);
 }
 

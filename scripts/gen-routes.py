@@ -156,5 +156,18 @@ for world in (1, 2, 3, 4):
         sm = [sum(grades[max(0, i - 5):i + 6]) / len(grades[max(0, i - 5):i + 6]) for i in range(len(grades))]
         print(f'{fn:22s} {len(es) * STEP / 1000 - 0.02:5.1f} km  +{g:4.0f} m  pend.max {max(sm):4.1f}%  min {min(sm):5.1f}%')
         new.append(dict(name=f'{wname} · {km} km · +{round(g, -1):.0f} m', file=fn, theme=theme, short=f'{km} KM +{round(g, -1):.0f}M', world=world))
+# Laboratorio del rodillo: recorrido corto de pruebas con llano, subidas, bajadas y un muro seguidos (no sale en los menus de mundos)
+LAB = [(400, 0), (1000, 5), (500, 0), (1000, -6), (400, 0), (400, 10), (500, 0), (900, 3), (900, -3), (600, 0)]   # (metros, pendiente %)
+es, d, e = [0.0], 0.0, 0.0
+for L, g in LAB:
+    for _ in range(int(L / STEP)): e += STEP * g / 100; es.append(e)
+lat, lon, pts = 40.80, -3.80, []
+for i, e in enumerate(es):
+    th = 0.5 * math.sin(i * STEP / 700); pts.append((lat, lon, e)); lat += STEP * math.cos(th) / 111320; lon += STEP * math.sin(th) / (111320 * math.cos(math.radians(lat)))
+with open('public/routes/lab.gpx', 'w', encoding='utf-8') as f:
+    f.write('<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="rodillo-gen" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>Laboratorio del rodillo</name><trkseg>\n')
+    for la, lo, e in pts: f.write(f'<trkpt lat="{la:.6f}" lon="{lo:.6f}"><ele>{100 + e:.1f}</ele></trkpt>\n')
+    f.write('</trkseg></trk></gpx>\n')
+new.append(dict(name='Laboratorio del rodillo', file='lab.gpx', theme='flanders', short='LAB', world=9))
 idx = new
 json.dump(idx, open('public/routes/index.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=2)

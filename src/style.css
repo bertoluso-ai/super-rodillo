@@ -29,7 +29,7 @@ small { font-size: .6rem; }
 .ti:nth-child(odd) .lab { color: var(--blue); } .ti:nth-child(even) .lab { color: var(--pink); } .ti.go .lab { color: var(--yellow); }
 .ti.sel::before { content: '>'; position: absolute; left: 0; color: #fff; animation: blink .5s steps(2) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
-#tmsg { position: absolute; left: 3rem; width: 34rem; top: 21.2rem; text-align: center; font-size: .55rem; line-height: 1.5; color: #fff; text-shadow: .125rem .125rem 0 #000; min-height: 1.6rem; }
+#tmsg { position: absolute; left: 3rem; width: 34rem; top: 22.8rem; text-align: center; font-size: .55rem; line-height: 1.5; color: #fff; text-shadow: .125rem .125rem 0 #000; min-height: 1.6rem; }
 #tcopy { position: absolute; left: 0; right: 0; top: 29rem; text-align: center; font-size: .6rem; text-shadow: .125rem .125rem 0 #fff; color: #101018; }
 
 /* ---------- seleccion ---------- */
@@ -120,6 +120,7 @@ small { font-size: .6rem; }
 
 /* ---------- extras de carrera ---------- */
 #fx { position: absolute; left: .5rem; bottom: .6rem; width: 9.5rem; background: var(--panel); border: .125rem solid #fff; box-shadow: 0 0 0 .125rem #000; padding: .3rem .4rem; font-size: .45rem; line-height: 1.7; text-transform: uppercase; }
+#cpbar { position: absolute; left: 10.5rem; top: 4.6rem; width: 19rem; box-sizing: border-box; padding: .35rem .5rem; background: var(--panel); border: .125rem solid #fff; box-shadow: 0 0 0 .125rem #000; font-size: .5rem; text-align: center; color: var(--yellow); } #cpbar.kom { color: #ffd0f0; border-color: var(--pink); } #cpbar.flash { animation: cpflash .5s steps(2) infinite; } @keyframes cpflash { 50% { background: #5a1f1f; } }
 #fx .on { color: var(--yellow); } #fx .good { color: var(--green); } #fx .bad { color: #ff7a7a; }
 #big { position: absolute; left: 0; right: 0; top: 7rem; text-align: center; font-size: 3rem; color: #fff; text-shadow: .25rem .25rem 0 #000; pointer-events: none; }
 #big.sm { font-size: 1.1rem; top: 6.5rem; color: var(--yellow); line-height: 1.6; }

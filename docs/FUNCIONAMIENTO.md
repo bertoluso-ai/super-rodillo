@@ -300,3 +300,18 @@ Pendiente a propósito (no se puede validar sin el rodillo o requiere decisión 
 - **Autoguardado:** cada 20 s se guarda la grabación en `localStorage` (`rodillo.autosave.v1`); si se recarga la página a mitad de rodada, aparece un aviso y la tecla **R** en el menú descarga su FIT (sin mapa). Se borra al terminar la rodada.
 - **Calibración de rivales:** `tests/pace.test.ts` simula 6 carreras por ruta sin jugador ni viento y mide la potencia media real. Con `PACE = 0,95` sale 0,985–1,007 del ritmo elegido (con 0,93 salía 0,967–0,994).
 - **Rutas con rampas cortas:** el generador añade una rampa de 250–400 m (+4,5–6 puntos de pendiente) por cada ~20 km, sobre tramos que ya suben o son llanos; los picos suavizados llegan al 7–10 % en casi todas las rutas (Pradera 20/30/40 se quedan en 5–7 %). El desnivel total de cada ruta no cambia. **Los récords de «sombra» guardados antes de esta versión no son comparables.**
+
+## 17. Control SIM de marchas (experimental) y laboratorio
+
+Dos formas de controlar el rodillo en rodada libre y carrera (los entrenos siguen siendo ERG puro: potencia fija por intervalo, sin tocar):
+
+- **ERG** (por defecto, §4): el juego calcula la potencia que corresponde a la velocidad de la marcha y la pide.
+- **SIM** (menú «CONTROL», o tecla **C** en la rodada): el juego manda al rodillo una **pendiente efectiva** (opcode `0x11`) y el rodillo calcula su resistencia con su propio volante. La velocidad del juego sale entonces de la **potencia medida** (`stepSpeed`), no de cadencia × marcha, y desaparece el `coast`.
+
+Pendiente efectiva (`main.ts`): `F_rueda = m g sinθ + Crr m g cosθ + ½ρ CdA (v+w)|v+w|` (con la pendiente real, el rebufo y la densidad del aire); la fuerza que debe notarse en el pedal es `F_rodillo = F_rueda · (relación_marcha / 2,6) · escala`. El rodillo simulará `F = Crr_t m g + 0,20 · v_t² + m g sinθ_ef`, con `v_t = rpm/60 · 2,6 · 2,1`; se despeja `sinθ_ef = (F_rodillo − Crr_t m g − 0,20 v_t²)/(m g)` y se limita a [−12 %, 25 %] (el rodillo no puede dar fuerza negativa: en bajadas se queda en resistencia mínima, como una rueda libre). `m` = peso + 8 kg; no se conoce la masa que el KICKR asume en simulación, por eso existe la `escala` (teclas `[` y `]`, guardada en `rodillo.simscale`) para calibrarla. Con SIM el rodillo ya está en modo simulación en `ready/countdown` (pendiente 0), sin cambio de modo al arrancar.
+
+**Laboratorio** (menú «LAB RODILLO»): `public/routes/lab.gpx`, 7 km con llano, subida 5 %, bajada −6 %, muro 10 %, subida/bajada 3 %. No puntúa ni sale en los mundos. Muestra el control activo, la escala y la potencia del pedal frente a la teórica; la telemetría (tecla L) incluye `control`, `pend_efectiva_pct` y `escala_sim`.
+
+## 18. Avisos de metas volantes y premio de montaña
+
+Avisos escalonados a 1,5 km, 800 m, 400 m y 150 m (aviso emergente + sonido), una barra bajo el panel superior con la distancia a la siguiente meta (parpadea a menos de 250 m) y un aviso al empezar con los kilómetros de cada una. Todos indican la bonificación (8/5/3 s).
