@@ -14,7 +14,7 @@ import { app, specOf, isRace } from './state';
 import { makeBots, pickBotIds, stepBot, type Bot } from './bots';
 import { buildCheckpoints, BONUS_M, makeWind, loadGhost, saveGhost, ghostAt, CUP_WORLDS, cupRoute, getCup, cupDone, cupTable, recordCupRace, type Checkpoint, type Ghost, type Cup } from './race';
 import { RESPONSES, cadenceTc } from './response';
-import { recordRide, unlock, genKm, type RideRec } from './zone';
+import { recordRide, genKm, type RideRec } from './zone';
 import { identity, submitScore } from './online';
 import { buildGates, draw, itemSpeed, ITEMS, ITEM_ORDER, EFFECT_S, type Gate, type Draw, type ItemId } from './items';
 import { music, sfx, toggleMute, isMuted, unlockAudio } from './audio';
@@ -252,7 +252,6 @@ function applyDraw(d: Draw) {
     else { const b = bots.find((x) => x.def.id === rec.id); if (b) { b.fxMul = it.mul; b.fxLeft = EFFECT_S; } }
   }
   const me = d.winner.id === 'YO' || d.target?.id === 'YO';
-  if (d.winner.id === 'YO') { const a = unlock('objeto'); if (a) toast(`¡LOGRO! ${a.name}`, 3000); }
   sfx(me ? (it.good ? 'pickup' : 'attack') : 'click');
 }
 function crossCheckpoints(prev: number, now: number, who: string): number {

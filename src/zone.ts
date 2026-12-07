@@ -18,7 +18,6 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'bronce', name: 'BRONCE', desc: 'tercero en carrera', color: '#c07a3a', mark: '3' },
   { id: 'plata', name: 'PLATA', desc: 'segundo en carrera', color: '#c0c4cc', mark: '2' },
   { id: 'oro', name: 'ORO', desc: 'gana una carrera', color: '#f2b81b', mark: '1' },
-  { id: 'objeto', name: 'PRIMER OBJETO', desc: 'te toca un objeto', color: '#3fe05a', mark: '?' },
   { id: 'arco20', name: 'ARCOIRIS 20', desc: 'gana copa de 20 km', color: RAIN, mark: '20' },
   { id: 'arco30', name: 'ARCOIRIS 30', desc: 'gana copa de 30 km', color: RAIN, mark: '30' },
   { id: 'arco40', name: 'ARCOIRIS 40', desc: 'gana copa de 40 km', color: RAIN, mark: '40' },
@@ -33,12 +32,6 @@ function save(z: ZoneData) { try { localStorage.setItem(KEY, JSON.stringify(z));
 
 /** Km de las rutas propias (gen-<mundo>-<km>.gpx); null para otras rutas. */
 export const genKm = (file: string): number | null => { const m = /^gen-[a-z]+-(\d+)\.gpx$/.exec(file); return m ? +m[1] : null; };
-
-/** Desbloquea un logro; devuelve su definicion solo si es nuevo. */
-export function unlock(id: string): Achievement | null {
-  const z = loadZone(); if (z.ach[id]) return null;
-  z.ach[id] = Date.now(); save(z); return ACHIEVEMENTS.find((a) => a.id === id) ?? null;
-}
 
 export interface RideCtx { rec: RideRec; workoutDone: boolean; cupWonKm: number | null; }
 /** Guarda la rodada y devuelve los logros nuevos. */

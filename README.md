@@ -14,7 +14,7 @@ Simulador de ciclismo indoor en el navegador, con estética de 16 bits. Conecta 
 ## Qué hace
 - **Modos:** rodada libre, entrenos por zonas (Z2–Z5, series de 3 a 12 min, descansos configurables), carreras contra 5 rivales y copas de 4 etapas con puntos que se guardan entre sesiones.
 - **Carrera:** rivales con personalidad (ataques, sprints, puertos), rebufo, viento, lluvia, sorteo de objetos cada 2 km (jeringa, cafeína, chincheta, pájara), turbo y sombra de tu mejor marca por ruta. El nivel de los rivales va de 70 % a 130 % de tu FTP.
-- **Mi zona:** historial de rodadas, medallas (oro, plata, bronce), arcoíris por copa ganada y 13 logros.
+- **Mi zona:** historial de rodadas, medallas (oro, plata, bronce), arcoíris por copa ganada y 12 logros.
 - **Rutas:** 16 recorridos propios (4 mundos × 20/30/40/50 km) generados con `scripts/gen-routes.py`. También se puede cargar un GPX.
 - **Marchas virtuales:** velocidad = cadencia × desarrollo; el rodillo ofrece la potencia que exige el terreno.
 - **Exportar:** al terminar, FIT (Strava lo reconoce como ciclismo virtual) o TCX, con mapa y perfil.
