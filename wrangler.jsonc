@@ -4,5 +4,7 @@
   "compatibility_date": "2026-12-01",
   "main": "worker/index.ts",
   // el servidor solo atiende /api/*; el resto lo sirve como web estatica
+  // base de datos de las clasificaciones: wrangler la crea sola en el primer despliegue (sin database_id)
+  "d1_databases": [{ "binding": "DB", "database_name": "super-rodillo" }],
   "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": ["/api/*"] }
 }
