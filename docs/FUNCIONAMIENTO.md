@@ -315,3 +315,9 @@ Pendiente efectiva (`main.ts`): `F_rueda = m g sinθ + Crr m g cosθ + ½ρ CdA 
 ## 18. Avisos de metas volantes y premio de montaña
 
 Avisos escalonados a 1,5 km, 800 m, 400 m y 150 m (aviso emergente + sonido), una barra bajo el panel superior con la distancia a la siguiente meta (parpadea a menos de 250 m) y un aviso al empezar con los kilómetros de cada una. Todos indican la bonificación (8/5/3 s).
+
+## 19. Estado actual del control (sustituye a §4.2–4.3 y §17 en lo que se contradiga)
+
+Se **eliminó** el modo «POTENCIA» (marchas virtuales con objetivo de potencia calculado). Ahora, en rodada libre y carrera con rodillo FTMS controlable, el control es siempre **SIMULACION** (§17): el juego manda una pendiente efectiva y la velocidad sale de la potencia medida. Ya no existen `vk`, `coast`, la rampa de enganche ni la rampa (`slew`) de potencia. Los **entrenos** siguen siendo ERG puro (potencia fija por intervalo). Sin control FTMS (teclado u otro) la velocidad también sale de la potencia medida.
+
+«Respuesta» (AUTO/SUAVE/DIRECTO) ahora fija la constante de tiempo con que se suaviza la pendiente efectiva (0,25 / 0,8 / 0,05 s) y, en los entrenos ERG, el intervalo y la banda muerta del envío de potencia. Teclas: `[` `]` ajustan la escala de la simulación; `L` descarga la telemetría.

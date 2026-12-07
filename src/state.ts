@@ -4,9 +4,9 @@ import type { Response } from './response';
 /** Opciones de carrera: que extras estan activos y a que % de tu FTP compiten los rivales. */
 export interface RaceOpts { rivalPct: number; turbo: boolean; draft: boolean; attacks: boolean; boxes: boolean; wind: boolean; rain: boolean; sprints: boolean; ghost: boolean; }
 export const defaultOpts: RaceOpts = { rivalPct: 100, turbo: true, draft: true, attacks: true, boxes: true, wind: true, rain: true, sprints: true, ghost: true };
-export interface AppState extends WorkoutSpec { mode: 'free' | 'workout' | 'race' | 'cup' | 'online'; routeId: string; maxGrade: number; world: number; opts: RaceOpts; cupId: string; response: Response; gearCtl: 'erg' | 'sim'; }
+export interface AppState extends WorkoutSpec { mode: 'free' | 'workout' | 'race' | 'cup' | 'online'; routeId: string; maxGrade: number; world: number; opts: RaceOpts; cupId: string; response: Response; }
 const KEY = 'rodillo.app.v3';
-const defaults: AppState = { ...defaultSpec, mode: 'free', routeId: '', maxGrade: 0.12, world: 1, opts: { ...defaultOpts }, cupId: '', response: 'auto', gearCtl: 'erg' };
+const defaults: AppState = { ...defaultSpec, mode: 'free', routeId: '', maxGrade: 0.12, world: 1, opts: { ...defaultOpts }, cupId: '', response: 'auto' };
 export const app: AppState = (() => { try { const s = JSON.parse(localStorage.getItem(KEY) ?? '{}'); return { ...defaults, ...s, opts: { ...defaultOpts, ...(s.opts ?? {}) } }; } catch { return { ...defaults, opts: { ...defaultOpts } }; } })();
 export const saveApp = () => localStorage.setItem(KEY, JSON.stringify(app));
 export const specOf = (): WorkoutSpec => ({ zone: app.zone, seriesMin: app.seriesMin, totalMin: app.totalMin, pos: app.pos, restMin: app.restMin });

@@ -10,10 +10,10 @@ import { Drivetrain } from './gears';
 import { ZwiftClick } from './zwiftclick';
 import { HeartRateMonitor } from './hrm';
 import { FtmsTrainer, KeyboardTrainer, type Trainer } from './trainer';
-import { app, saveApp, specOf, isRace } from './state';
+import { app, specOf, isRace } from './state';
 import { makeBots, pickBotIds, stepBot, type Bot } from './bots';
 import { buildCheckpoints, BONUS_S, makeWind, seeded, loadGhost, saveGhost, ghostAt, CUP_WORLDS, cupRoute, getCup, cupDone, cupTable, recordCupRace, type Checkpoint, type Ghost, type Cup } from './race';
-import { RESPONSES, cadenceTc } from './response';
+import { RESPONSES } from './response';
 import { recordRide, genKm, type RideRec } from './zone';
 import { identity, submitScore } from './online';
 import { net, Multi } from './multi';
@@ -44,7 +44,7 @@ let bots: Bot[] = [], raceLen = 0, raceOn = false, finalRank = 0;
 let cup: Cup | null = null, cdLeft = 0, goUntil = 0, drafting = 0, rain = false, isRecord = false;
 let checkpoints: Checkpoint[] = [], items: Gate[] = [], windFn: (d: number) => number = () => 0;
 let ghost: Ghost | null = null, ghostRec: number[] = [0];
-let tunedFor: (typeof RESPONSES)[keyof typeof RESPONSES] | null = null, slewed: number | null = null;
+let tunedFor: (typeof RESPONSES)[keyof typeof RESPONSES] | null = null, simSmooth = 0;
 let exportGeo: ReturnType<typeof geoAt> = null; // mapa y perfil de la ultima actividad, para el TCX
 interface Raffle { t: number; d: Draw; applied: boolean; lastIcon: number; }
 let raffle: Raffle | null = null; const myFx: { id: ItemId | null; left: number } = { id: null, left: 0 };
@@ -264,8 +264,8 @@ function downloadShots() {
 }
 $('sm-fotos').addEventListener('click', downloadShots);
 // ---- telemetria: CSV a 4 Hz (tecla L) para ver el desfase real entre lo que se pide y lo que hace el rodillo ----
-const telem: string[] = ['t_s,fase,cad_rpm,cad_filtrada,potencia_w,marcha,pendiente_pct,vk_ms,coast_ms,speed_ms,effspeed_ms,objetivo_w,enviado_w,viento_ms,rebufo,control,pend_efectiva_pct,escala_sim'];
-let lastTel = 0, dbgVk = 0, dbgCoast = 0;
+const telem: string[] = ['t_s,fase,cad_rpm,cad_filtrada,potencia_w,marcha,pendiente_pct,speed_ms,effspeed_ms,objetivo_w,enviado_w,viento_ms,rebufo,control,pend_efectiva_pct,escala_sim'];
+let lastTel = 0;
 const SIM_REF = 2.6; // relacion (plato/pinon) con la que el rodillo reproduce la fuerza real; es una referencia, no una marcha del juego
 let simScale = Math.max(0.3, Math.min(3, parseFloat(localStorage.getItem('rodillo.simscale') ?? '1') || 1));
 function downloadTelemetry() {
@@ -275,7 +275,6 @@ function downloadTelemetry() {
 }
 window.addEventListener('keydown', (e) => {
   if (screen !== 'ride' || e.target instanceof HTMLInputElement) return;
-  if (e.key === 'c' || e.key === 'C') { app.gearCtl = app.gearCtl === 'sim' ? 'erg' : 'sim'; saveApp(); toast(app.gearCtl === 'sim' ? 'CONTROL SIMULACION (PRUEBA): el rodillo calcula la resistencia' : 'CONTROL POTENCIA: el juego pide vatios al rodillo', 3500); }
   if (e.key === '[' || e.key === ']') { simScale = Math.max(0.3, Math.min(3, +(simScale + (e.key === ']' ? 0.05 : -0.05)).toFixed(2))); localStorage.setItem('rodillo.simscale', String(simScale)); toast(`ESCALA SIM ${simScale.toFixed(2)}`, 1500); }
 });
 window.addEventListener('keydown', (e) => { if ((e.key === 'l' || e.key === 'L') && !(e.target instanceof HTMLInputElement)) downloadTelemetry(); });
@@ -374,29 +373,20 @@ function tick(now: number) {
   }
   const cfg = { rho: airDensity(altitude(distance)), massKg: rider.massKg + BIKE_KG, cda: rider.cda * (1 - 0.38 * drafting * draftFactor(smoothGrade)), crr: rider.crr * crrMul };
 
-  // Marchas en modo SIM (experimental): el rodillo recibe una pendiente efectiva y calcula el el mismo la resistencia (con su volante).
+  // Marchas virtuales por SIMULACION: el rodillo recibe una pendiente efectiva y calcula el mismo la resistencia (con su volante).
   // Pendiente efectiva = la que haria que la FUERZA en el pedal fuese la de la marcha: F_rodillo = F_rueda(v, pendiente real) · (relacion / relacion_ref).
-  const simGear = app.gearCtl === 'sim' && trainer.controllable && !workout;
+  // La velocidad del juego sale de la potencia medida (como en la vida real). Los entrenos siguen siendo ERG (potencia fija por intervalo).
+  const simGear = trainer.controllable && !workout;
   let gEff = 0;
   if (simGear) {
     const m = rider.massKg + BIKE_KG, th = Math.atan(smoothGrade), va = speed + wind;
     const fWheel = cfg.massKg * G * Math.sin(th) + cfg.crr * cfg.massKg * G * Math.cos(th) + 0.5 * (cfg.rho ?? 1.225) * cfg.cda * va * Math.abs(va);
     const vt = (cadence / 60) * SIM_REF * 2.1, ft = fWheel * (drive.ratio / SIM_REF) * simScale;
-    const x = (ft - 0.004 * m * G - 0.2 * vt * vt) / (m * G); gEff = Math.tan(Math.asin(Math.max(-0.3, Math.min(0.45, x))));
-
-  }
-  let gearTarget: number | null = null;
+    const x = (ft - 0.004 * m * G - 0.2 * vt * vt) / (m * G), raw = Math.tan(Math.asin(Math.max(-0.3, Math.min(0.45, x))));
+    const tc = RESPONSES[app.response].gradeTc; simSmooth += (raw - simSmooth) * (tc > 0 ? Math.min(1, dt / tc) : 1); gEff = simSmooth;
+  } else simSmooth = 0;
   if (phase === 'running') {
-    if (erg === null && trainer.controllable && !simGear) {
-      // Marchas virtuales: cadencia y marcha fijan la velocidad; el rodillo ofrece la potencia que exige.
-      smoothCad += (cadence - smoothCad) * Math.min(1, dt / cadenceTc(app.response, Math.abs(cadence - smoothCad)));
-      const vk = drive.speedAt(smoothCad), coast = stepSpeed(speed, 0, smoothGrade, cfg, dt, wind); dbgVk = vk; dbgCoast = coast;
-      speed = Math.max(vk, coast);
-      // rueda libre: la resistencia no se corta de golpe al quedar por debajo de la velocidad de la rueda, sino que baja
-      // poco a poco entre el 100 % y el 88 % de esa velocidad (sin saltos 0/carga cuando cadencia y rueda van parejas)
-      const eng = vk >= coast || coast < 0.5 ? 1 : Math.max(0, (vk / coast - 0.88) / 0.12);
-      gearTarget = powerRequired(vk, smoothGrade, cfg, wind) * eng;
-    } else { smoothCad = cadence; speed = stepSpeed(speed, power, smoothGrade, cfg, dt, wind); }
+    smoothCad = cadence; speed = stepSpeed(speed, power, smoothGrade, cfg, dt, wind);
     const before = distance, turboOn = !raceOn || (o.turbo && !online()), boost = workout ? 1 : turbo.update(dt, power, rider.ftp, turboOn); // turbo: solo fuera de los entrenos
     world.setBoost(boost > 1); if (myFx.left > 0) myFx.left -= dt;
     const vItem = myFx.left > 0 && myFx.id ? itemSpeed(speed, ITEMS[myFx.id].mul, smoothGrade, cfg, wind) : speed;
@@ -436,17 +426,13 @@ function tick(now: number) {
   if (resp !== tunedFor) { tunedFor = resp; trainer.tune?.(resp.intervalMs, resp.deadbandW); }
   // antes de arrancar el rodillo ya esta en modo potencia (con una carga minima): al empezar no hay cambio de modo, que costaba 1-2 s
   const simOn = simGear && (phase === 'running' || phase === 'ready' || phase === 'countdown');
-  let target = simOn ? null : phase === 'running' ? (erg ?? gearTarget) : phase === 'ready' || phase === 'countdown' ? 20 : null;
-  if (target !== null && erg === null && resp.slewWps > 0) { // modo suave: la resistencia sube y baja con rampa
-    if (slewed === null) slewed = target; else slewed += Math.max(-resp.slewWps * 5 * dt, Math.min(resp.slewWps * dt, target - slewed)); // sube con rampa, pero la carga se quita rapido
-    target = slewed;
-  } else slewed = null;
+  let target: number | null = simOn ? null : phase === 'running' ? erg : phase === 'ready' || phase === 'countdown' ? 20 : null;
   trainer.setTargetPower(target);
   if (target === null) { if (simOn) trainer.setSim?.(phase === 'running' ? gEff : 0); else trainer.setGrade(smoothGrade); }
   if (phase === 'running') autosave(now);
   if (phase === 'running' && now - lastTel >= 250) {
     lastTel = now;
-    telem.push([elapsed.toFixed(2), 'run', cadence.toFixed(1), smoothCad.toFixed(1), Math.round(power), drive.gear, (smoothGrade * 100).toFixed(2), dbgVk.toFixed(2), dbgCoast.toFixed(2), speed.toFixed(2), effSpeed.toFixed(2), target === null ? '' : Math.round(target), trainer.sentW ?? '', wind.toFixed(2), drafting.toFixed(2), simGear ? 'SIM' : 'POT', (gEff * 100).toFixed(2), simScale.toFixed(2)].join(','));
+    telem.push([elapsed.toFixed(2), 'run', cadence.toFixed(1), smoothCad.toFixed(1), Math.round(power), drive.gear, (smoothGrade * 100).toFixed(2), speed.toFixed(2), effSpeed.toFixed(2), target === null ? '' : Math.round(target), trainer.sentW ?? '', wind.toFixed(2), drafting.toFixed(2), simGear ? 'SIM' : 'POT', (gEff * 100).toFixed(2), simScale.toFixed(2)].join(','));
     if (telem.length > 60000) telem.splice(1, 4000);
   }
 
@@ -478,7 +464,7 @@ function tick(now: number) {
   if (turbo.extraLeft > 0) fx.push({ t: `VIENTO DE COLA ${Math.ceil(turbo.extraLeft)}S`, c: 'good' });
   if (ghost && phase !== 'done') { const gd = ghostAt(ghost, elapsed, course.length), s = Math.round((gd - distance) / Math.max(speed, 3)); fx.push({ t: `FANTASMA ${s > 0 ? '+' : s < 0 ? '-' : ''}${Math.abs(s)}S`, c: s > 0 ? 'bad' : 'good' }); }
   if (app.routeId === 'lab.gpx' && phase !== 'done') {
-    fx.push({ t: `LAB · ${simGear ? 'SIMULACION' : 'POTENCIA'} (C)`, c: 'on' }); if (simGear) fx.push({ t: `ESCALA ${simScale.toFixed(2)} ( [ ] )` });
+    fx.push({ t: 'LAB · SIMULACION', c: 'on' }); fx.push({ t: `ESCALA ${simScale.toFixed(2)} ( [ ] )` });
     fx.push({ t: `PEDAL ${Math.round(power)} W · TEORICO ${Math.round(powerRequired(speed, smoothGrade, cfg, wind))} W` });
   }
   updateFx(screen === 'ride' ? fx : []);
