@@ -41,7 +41,7 @@ let titleBg: HTMLCanvasElement | null = null;
 /** Tres ciclistas cruzan la portada de izquierda a derecha, por debajo del menu, cada uno a su ritmo. */
 function startTitleAnim() {
   const c = $('title-bg') as HTMLCanvasElement, g = c.getContext('2d')!; g.imageSmoothingEnabled = false;
-  const crew = [{ id: 'coppi', v: 34, x0: 40 }, { id: 'merckx', v: 42, x0: 200 }, { id: 'pogacar', v: 38, x0: 330 }];
+  const crew = [{ id: 'coppi', v: 34, x0: 40, y: 188 }, { id: 'merckx', v: 42, x0: 200, y: 194 }, { id: 'pogacar', v: 38, x0: 330, y: 200 }]; // alturas distintas: no se pisan
   const frames = new Map<string, HTMLCanvasElement[]>();
   const sprite = (id: string, f: number) => { let a = frames.get(id); if (!a) { a = [0, 1, 2, 3].map((k) => riderSprite(getRider(id), k, 0)); frames.set(id, a); } return a[f]; };
   const loop = (now: number) => {
@@ -49,7 +49,7 @@ function startTitleAnim() {
     if (document.body.className !== 'title' || !titleBg) return;
     g.drawImage(titleBg, 0, 0);
     const span = 320 + 64;
-    crew.forEach((r) => { const x = ((r.x0 + (now / 1000) * r.v) % span) - 32; g.drawImage(sprite(r.id, Math.floor(now / (110 - r.v)) % 4), Math.round(x), 195); });
+    crew.forEach((r) => { const x = ((r.x0 + (now / 1000) * r.v) % span) - 32; g.drawImage(sprite(r.id, Math.floor(now / (110 - r.v)) % 4), Math.round(x), r.y); });
   };
   requestAnimationFrame(loop);
 }
@@ -66,7 +66,7 @@ function drawTitleBg() {
   for (const [id, cv] of [['merckx', 'logo-l'], ['pogacar', 'logo-r']] as const) { const t = $(cv) as HTMLCanvasElement, tg = t.getContext('2d')!; tg.clearRect(0, 0, 32, 32); tg.drawImage(riderPortrait(getRider(id)), 0, 0); }
 }
 
-interface TItem { lab: string; st?: () => Status; run: () => void | Promise<void>; go?: boolean; half?: boolean; hidden?: () => boolean; }
+interface TItem { lab: string; st?: () => Status; run: () => void | Promise<void>; go?: boolean; half?: boolean; grp?: 'c' | 's' | 'n'; gap?: boolean; hidden?: () => boolean; }
 let items: TItem[] = [];
 function buildItems(): TItem[] {
   const conn = (fn: () => Promise<string>) => async () => {
@@ -75,14 +75,14 @@ function buildItems(): TItem[] {
     renderTitle();
   };
   return [
-    { lab: 'RODILLO', st: () => H.trainerStatus(), run: conn(() => H.connectTrainer()) },
-    { lab: 'PULSOMETRO', st: () => H.hrmStatus(), run: conn(() => H.connectHrm()) },
-    { lab: 'MANDO ZWIFT', st: () => H.clickStatus(), run: conn(() => H.connectClick()) },
-    { lab: 'RESPUESTA', half: true, st: () => ({ text: RESPONSES[app.response].label, ok: true }), run: () => { app.response = RESPONSE_ORDER[(RESPONSE_ORDER.indexOf(app.response) + 1) % RESPONSE_ORDER.length]; saveApp(); $('tmsg').textContent = `RESPUESTA ${RESPONSES[app.response].label}: ${RESPONSES[app.response].desc}`.toUpperCase(); renderTitle(); } },
-    { lab: 'MUSICA', half: true, st: () => ({ text: getSong() < 0 ? 'NO' : MENU_SONGS[getSong()].name, ok: getSong() >= 0 }), run: () => { const n = getSong() + 1; setSong(n >= MENU_SONGS.length ? -1 : n); renderTitle(); } },
-    { lab: 'MI ZONA', half: true, run: () => showScreen('zone') },
-    { lab: 'CLASIFICACION', half: true, run: () => showScreen('rank') },
-    { lab: 'SIGUIENTE', go: true, run: () => { if (H.trainerReady()) showScreen('select'); else $('tmsg').textContent = noTrainerMsg(); } },
+    { lab: 'RODILLO', grp: 'c', st: () => H.trainerStatus(), run: conn(() => H.connectTrainer()) },
+    { lab: 'PULSOMETRO', grp: 'c', st: () => H.hrmStatus(), run: conn(() => H.connectHrm()) },
+    { lab: 'MANDO ZWIFT', grp: 'c', st: () => H.clickStatus(), run: conn(() => H.connectClick()) },
+    { lab: 'RESPUESTA', half: true, grp: 's', gap: true, st: () => ({ text: RESPONSES[app.response].label, ok: true }), run: () => { app.response = RESPONSE_ORDER[(RESPONSE_ORDER.indexOf(app.response) + 1) % RESPONSE_ORDER.length]; saveApp(); $('tmsg').textContent = `RESPUESTA ${RESPONSES[app.response].label}: ${RESPONSES[app.response].desc}`.toUpperCase(); renderTitle(); } },
+    { lab: 'MUSICA', half: true, grp: 's', gap: true, st: () => ({ text: getSong() < 0 ? 'NO' : MENU_SONGS[getSong()].name, ok: getSong() >= 0 }), run: () => { const n = getSong() + 1; setSong(n >= MENU_SONGS.length ? -1 : n); renderTitle(); } },
+    { lab: 'MI ZONA', half: true, grp: 'n', run: () => showScreen('zone') },
+    { lab: 'CLASIFICACION', half: true, grp: 'n', run: () => showScreen('rank') },
+    { lab: 'SIGUIENTE', go: true, gap: true, run: () => { if (H.trainerReady()) showScreen('select'); else $('tmsg').textContent = noTrainerMsg(); } },
   ];
 }
 function renderTitle() {
@@ -90,7 +90,7 @@ function renderTitle() {
   const vis = items.filter((i) => !i.hidden?.());
   tIndex = Math.min(tIndex, vis.length - 1);
   vis.forEach((it, i) => {
-    const row = document.createElement('div'); row.className = 'ti' + (i === tIndex ? ' sel' : '') + (it.go ? ' go' : '') + (it.half ? ' half' : '');
+    const row = document.createElement('div'); row.className = 'ti' + (i === tIndex ? ' sel' : '') + (it.go ? ' go' : '') + (it.half ? ' half' : '') + (it.grp ? ` g-${it.grp}` : '') + (it.gap ? ' gap' : '');
     const st = it.st?.(); row.innerHTML = `<span class="lab">${it.lab}</span>` + (st ? `<span class="st ${st.ok ? 'ok' : ''}">${st.text}</span>` : '');
     row.onmouseenter = () => { if (tIndex !== i) { tIndex = i; box.querySelectorAll('.ti').forEach((e, k) => e.classList.toggle('sel', k === i)); } };
     row.onclick = () => it.run(); box.appendChild(row);
