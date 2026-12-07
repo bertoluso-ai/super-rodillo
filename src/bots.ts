@@ -28,7 +28,7 @@ export interface Bot {
   d: number; v: number; power: number; finishT: number | null; phase2: number;
   attackLeft: number; tired: number; nextAttack: number; hot: number; // hot: tramo de sprint/premio (esfuerzo extra)
   remote?: { id: string; alias: string }; // jugador humano de una sala online (su posicion llega por red)
-  fxMul: number; fxLeft: number; // efecto de objeto (jeringa, chincheta...)
+  bonusS: number; fxMul: number; fxLeft: number; // efecto de objeto (jeringa, chincheta...)
   mood: Mood; moodLeft: number; wbal: number; spent: boolean; // wbal: reserva para esfuerzos por encima del FTP
 }
 // Nivel individual respecto al % elegido: unos mas flojos y otros mas fuertes (84-96 % si eliges 90) + forma del dia
@@ -46,14 +46,14 @@ export function makeBots(ids: string[], ftp: number, massKg: number, cda: number
     return {
       def, style, cfg: { massKg: massKg * MASS_MUL[i], cda, crr }, ftp: ftp * (1 + lv[i] + form), effort: 1, phase: Math.random() * 6.28, lane: LANES[i],
       d: 0, v: 0, power: 0, finishT: null, phase2: 0, attackLeft: 0, tired: 0, nextAttack: 50 + Math.random() * 60 / style.aggr, hot: 0,
-      mood: 'steady', moodLeft: 10 + Math.random() * 20, wbal: 1, spent: false, fxMul: 1, fxLeft: 0,
+      mood: 'steady', moodLeft: 10 + Math.random() * 20, wbal: 1, spent: false, bonusS: 0, fxMul: 1, fxLeft: 0,
     };
   });
 }
 
 export interface BotCtx { t: number; dt: number; finish: number; wind: number; crrMul: number; gapAhead: number; gapPlayer: number; }
 const MOOD_MUL: Record<Mood, number> = { steady: 1.02, easy: 0.93, sit: 0.95, push: 1.14 };
-const PACE = 0.93; // los multiplicadores de caracter y humor suman ~+7 % de media: asi la media real coincide con el % elegido
+const PACE = 0.95; // calibrado con tests/pace.test.ts: la potencia media real de los rivales coincide (±2 %) con el % elegido
 const THR = 0.88; // la potencia media del rival es ~88 % de su umbral real: lo que gasta por encima sale de su reserva
 /** Decide la actitud del siguiente rato segun terreno, caracter, reserva y distancia a ti. */
 function chooseMood(b: Bot, g: number, c: BotCtx): Mood {

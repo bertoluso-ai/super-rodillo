@@ -12,7 +12,7 @@ import { HeartRateMonitor } from './hrm';
 import { FtmsTrainer, KeyboardTrainer, type Trainer } from './trainer';
 import { app, specOf, isRace } from './state';
 import { makeBots, pickBotIds, stepBot, type Bot } from './bots';
-import { buildCheckpoints, BONUS_M, makeWind, seeded, loadGhost, saveGhost, ghostAt, CUP_WORLDS, cupRoute, getCup, cupDone, cupTable, recordCupRace, type Checkpoint, type Ghost, type Cup } from './race';
+import { buildCheckpoints, BONUS_S, makeWind, seeded, loadGhost, saveGhost, ghostAt, CUP_WORLDS, cupRoute, getCup, cupDone, cupTable, recordCupRace, type Checkpoint, type Ghost, type Cup } from './race';
 import { RESPONSES, cadenceTc } from './response';
 import { recordRide, genKm, type RideRec } from './zone';
 import { identity, submitScore } from './online';
@@ -104,7 +104,7 @@ function resetSession() {
   recorder.clear(); resetHud();
   speed = distance = elapsed = wTime = gain = energyJ = 0; smoothCad = 0; phase = 'ready';
   trainer.setTargetPower(null); turbo.reset(); world.setBoost(false); raffle = null; myFx.id = null; myFx.left = 0; updateRoulette(null); updateItemFx(null, 0);
-  telem.length = 1; lastTel = 0; shots.length = 0; halfShot = false; pendingShot = false; cdLeft = 0; drafting = 0; isRecord = false; ghostRec = [0]; effSpeed = 0; bigText('');
+  myBonus = 0; telem.length = 1; lastTel = 0; shots.length = 0; halfShot = false; pendingShot = false; cdLeft = 0; drafting = 0; isRecord = false; ghostRec = [0]; effSpeed = 0; bigText('');
 }
 function currentWorkout(): Workout | null {
   if (app.mode !== 'workout') return null;
@@ -156,25 +156,26 @@ function togglePause() {
   if (phase === 'running') phase = 'paused'; else if (phase === 'paused' || phase === 'ready') phase = 'running';
   $('b-pause').textContent = phase === 'paused' ? 'SIGUE' : 'PAUSA';
 }
-interface Row { name: string; d: number; gap: string; me: boolean; t: number; fx: number; }
+interface Row { name: string; d: number; gap: string; me: boolean; t: number; fx: number; bonus: number; }
+let myBonus = 0; // segundos de bonificacion por metas volantes y premio de montana (se descuentan del tiempo final)
 /** Clasificacion actual: distancia recorrida y diferencia en segundos respecto a ti. */
 function standings(): Row[] {
   const v = Math.max(speed, 4);
-  const all: Row[] = [{ name: 'YO', d: distance, gap: '', me: true, t: elapsed, fx: myFx.left > 0 && myFx.id ? (ITEMS[myFx.id].good ? 1 : -1) : 0 }, ...bots.map((b) => ({ name: b.remote?.alias ?? b.def.name, d: b.d, gap: '', me: false, fx: b.fxLeft > 0 ? (b.fxMul > 1 ? 1 : -1) : 0, t: b.finishT ?? elapsed + (raceLen - b.d) / Math.max(b.v, 3) }))];
-  all.sort((a, b) => b.d - a.d);
-  for (const x of all) if (!x.me) { const s = Math.round((x.d - distance) / v); x.gap = (s > 0 ? '+' : s < 0 ? '-' : '') + Math.abs(s) + 'S'; }
+  const all: Row[] = [{ name: 'YO', d: distance, gap: '', me: true, t: elapsed - myBonus, bonus: myBonus, fx: myFx.left > 0 && myFx.id ? (ITEMS[myFx.id].good ? 1 : -1) : 0 }, ...bots.map((b) => ({ name: b.remote?.alias ?? b.def.name, d: b.d, gap: '', me: false, bonus: b.bonusS, fx: b.fxLeft > 0 ? (b.fxMul > 1 ? 1 : -1) : 0, t: (b.finishT ?? elapsed + (raceLen - b.d) / Math.max(b.v, 3)) - b.bonusS }))];
+  all.sort((a, b) => (b.d + b.bonus * v) - (a.d + a.bonus * v)); // el orden cuenta la bonificacion como metros equivalentes a tu ritmo
+  for (const x of all) if (!x.me) { const s = Math.round((x.d - distance) / v + x.bonus - myBonus); x.gap = (s > 0 ? '+' : s < 0 ? '-' : '') + Math.abs(s) + 'S'; }
   return all;
 }
 function finish(title: string) {
   if (phase === 'done') return;
-  phase = 'done'; trainer.setTargetPower(null); pendingShot = true;
+  phase = 'done'; trainer.setTargetPower(null); pendingShot = true; try { localStorage.removeItem(AUTOSAVE); } catch { /* nada */ }
   if (online() && net.m && distance >= raceLen - 5) net.m.fin(elapsed);
   const s = recorder.stats(), cad = recorder.samples.length ? recorder.samples.reduce((a, x) => a + x.cadenceRpm, 0) / recorder.samples.length : 0;
   const hrs = recorder.samples.map((x) => x.hr).filter((v) => v > 0);
   $('sm-title').textContent = title;
   const cell = (v: string, l: string) => `<div><b>${v}</b><small>${l}</small></div>`;
   $('sm-grid').innerHTML = cell(fmtTime(s.seconds), 'Tiempo') + cell((s.distanceM / 1000).toFixed(1) + ' km', 'Distancia') + cell(Math.round(gain) + ' m', 'Desnivel +') +
-    cell(Math.round(s.avgPower) + ' W', 'Potencia media') + cell(s.maxPower + ' W', 'Potencia máx.') + cell(Math.round(energyJ / 1000) + ' kJ', 'Trabajo') +
+    (myBonus > 0 ? cell('-' + myBonus + ' s', 'Bonificacion') : '') + cell(Math.round(s.avgPower) + ' W', 'Potencia media') + cell(s.maxPower + ' W', 'Potencia máx.') + cell(Math.round(energyJ / 1000) + ' kJ', 'Trabajo') +
     cell(Math.round(cad) + ' rpm', 'Cadencia media') + (hrs.length ? cell(Math.round(hrs.reduce((a, x) => a + x, 0) / hrs.length) + ' bpm', 'Pulso medio') + cell(Math.max(...hrs) + ' bpm', 'Pulso máx.') : '') + cell((s.avgPower / rider.massKg).toFixed(2), 'W/kg medio') + cell(s.seconds > 1 ? ((s.distanceM / s.seconds) * 3.6).toFixed(1) + ' km/h' : '—', 'Vel. media');
   ($('sm-fotos') as HTMLButtonElement).disabled = !shots.length;
   ($('sm-export') as HTMLButtonElement).disabled = ($('sm-tcx') as HTMLButtonElement).disabled = !recorder.samples.length;
@@ -183,8 +184,8 @@ function finish(title: string) {
   if (!raceOn) sfx('finish');
   if (raceOn) {
     const finished = distance >= raceLen - 5; // si abandonas quedas ultimo, sin tiempo
-    const me = { id: 'YO', name: 'YO', def: getRider(rider.rider), t: finished ? elapsed : Infinity };
-    const rows = [me, ...bots.map((b) => ({ id: b.def.id, name: b.remote?.alias ?? b.def.name, def: b.def, t: b.finishT ?? elapsed + (raceLen - b.d) / Math.max(b.v, 3) }))].sort((a, b) => a.t - b.t);
+    const me = { id: 'YO', name: 'YO', def: getRider(rider.rider), t: finished ? elapsed - myBonus : Infinity };
+    const rows = [me, ...bots.map((b) => ({ id: b.def.id, name: b.remote?.alias ?? b.def.name, def: b.def, t: (b.finishT ?? elapsed + (raceLen - b.d) / Math.max(b.v, 3)) - b.bonusS }))].sort((a, b) => a.t - b.t);
     finalRank = rows.findIndex((x) => x.id === 'YO') + 1;
     drawPodium(pod, rows.slice(0, 3).map((x) => x.def));
     if (finished) sfx('finish');
@@ -270,6 +271,22 @@ function downloadTelemetry() {
   a.download = `telemetria-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
 window.addEventListener('keydown', (e) => { if ((e.key === 'l' || e.key === 'L') && !(e.target instanceof HTMLInputElement)) downloadTelemetry(); });
+// ---- autoguardado: si se recarga la pagina a mitad de rodada, se puede recuperar el FIT (tecla R) ----
+const AUTOSAVE = 'rodillo.autosave.v1'; let lastSave = 0;
+function autosave(now: number) {
+  if (now - lastSave < 20000 || recorder.samples.length < 30) return; lastSave = now;
+  try { localStorage.setItem(AUTOSAVE, JSON.stringify({ ts: Date.now(), start: recorder.start, gain, title: activityTitle(), s: recorder.samples.map((x) => [x.t, x.powerW, x.cadenceRpm, +x.speedMs.toFixed(2), Math.round(x.distanceM * 10) / 10, x.hr]) })); } catch { /* sin espacio */ }
+}
+function recoverRide() {
+  try {
+    const d = JSON.parse(localStorage.getItem(AUTOSAVE) ?? 'null'); if (!d?.s?.length) return false;
+    recorder.restore(d.s.map((a: number[]) => ({ t: a[0], powerW: a[1], cadenceRpm: a[2], speedMs: a[3], distanceM: a[4], hr: a[5] })), d.start);
+    recorder.downloadFit(null, d.gain ?? 0, d.title ?? ''); localStorage.removeItem(AUTOSAVE); recorder.clear(); return true;
+  } catch { return false; }
+}
+{ const old = (() => { try { return JSON.parse(localStorage.getItem(AUTOSAVE) ?? 'null'); } catch { return null; } })();
+  if (old?.s?.length > 60 && Date.now() - old.ts < 12 * 3600 * 1000) setTimeout(() => toast(`Rodada sin guardar de ${Math.round(old.s.length / 60)} min: pulsa R para descargar su FIT (sin mapa)`, 12000), 1500); else if (old) localStorage.removeItem(AUTOSAVE); }
+window.addEventListener('keydown', (e) => { if ((e.key === 'r' || e.key === 'R') && screen === 'menu' && !(e.target instanceof HTMLInputElement) && !recorder.samples.length) { if (recoverRide()) toast('FIT recuperado y descargado', 4000); } });
 // ---- pantalla encendida durante la rodada ----
 let wakeLock: WakeLockSentinel | null = null;
 async function keepAwake(on: boolean) {
@@ -312,8 +329,8 @@ function applyDraw(d: Draw) {
 function crossCheckpoints(prev: number, now: number, who: string): number {
   let bonus = 0;
   for (const cp of checkpoints) if (prev < cp.d && now >= cp.d && !cp.order.includes(who)) {
-    cp.order.push(who); const pos = cp.order.length, m = BONUS_M[pos - 1] ?? 0;
-    if (who === 'YO') { toastOnce(`¡${cp.label}: ${pos}º!${m ? ` +${m} M` : ''}`, 3000); sfx('sprint'); }
+    cp.order.push(who); const pos = cp.order.length, m = BONUS_S[pos - 1] ?? 0;
+    if (who === 'YO') { toastOnce(`¡${cp.label}: ${pos}º!${m ? ` -${m} S` : ''}`, 3000); sfx('sprint'); }
     bonus += m;
   }
   return bonus;
@@ -372,7 +389,7 @@ function tick(now: number) {
     if (Math.floor(elapsed) > ghostRec.length - 1) ghostRec.push(distance);
     if (online() && net.m) net.m.pos(distance, effSpeed, now);
     if (raceOn) {
-      distance += crossCheckpoints(before, distance, 'YO');
+      myBonus += crossCheckpoints(before, distance, 'YO');
       for (const cp of checkpoints) if (!cp.warned && cp.d - distance < 450 && cp.d > distance) { cp.warned = true; toastOnce(`${cp.label} EN 450 M`, 3000); sfx('sprint'); }
       for (const it of items) if (!online() && !it.taken && before < it.d && distance >= it.d) {
         it.taken = true;
@@ -389,7 +406,7 @@ function tick(now: number) {
         let gapAhead = distance > b.d ? distance - b.d : 99; for (const o2 of bots) if (o2 !== b && o2.d > b.d && o2.d - b.d < gapAhead) gapAhead = o2.d - b.d;
         const ev = stepBot(b, { t: elapsed, dt, finish: raceLen, wind: windFn(b.d), crrMul, gapAhead, gapPlayer: distance - b.d }); b.phase2 += (b.v / 2.1) * Math.PI * 2 * dt / 2.2;
         if (ev === 'attack' && o.attacks) { toastOnce(`¡ATACA ${b.def.name}!`, 2500); sfx('attack'); } else if (ev === 'attack') b.attackLeft = 0;
-        b.d += crossCheckpoints(prev, b.d, b.def.id);
+        b.bonusS += crossCheckpoints(prev, b.d, b.def.id);
       }
     }
   }
@@ -403,6 +420,7 @@ function tick(now: number) {
   } else slewed = null;
   trainer.setTargetPower(target);
   if (target === null) trainer.setGrade(smoothGrade);
+  if (phase === 'running') autosave(now);
   if (phase === 'running' && now - lastTel >= 250) {
     lastTel = now;
     telem.push([elapsed.toFixed(2), 'run', cadence.toFixed(1), smoothCad.toFixed(1), Math.round(power), drive.gear, (smoothGrade * 100).toFixed(2), dbgVk.toFixed(2), dbgCoast.toFixed(2), speed.toFixed(2), effSpeed.toFixed(2), target === null ? '' : Math.round(target), trainer.sentW ?? '', wind.toFixed(2), drafting.toFixed(2)].join(','));

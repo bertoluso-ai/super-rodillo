@@ -3,7 +3,7 @@ import { elevation } from './course';
 
 // ---------- metas volantes y premio de montana ----------
 export interface Checkpoint { d: number; kind: 'sprint' | 'kom'; label: string; order: string[]; warned: boolean; }
-export const BONUS_M = [40, 25, 12]; // bonificacion en metros para los 3 primeros
+export const BONUS_S = [8, 5, 3]; // bonificacion de TIEMPO (s) para los 3 primeros: se descuenta del tiempo final, la distancia fisica no cambia
 
 export function buildCheckpoints(len: number): Checkpoint[] {
   if (!isFinite(len) || len < 12000) return [];

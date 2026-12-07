@@ -292,3 +292,11 @@ HUD izquierdo: potencia (grande) y media, zonas, cadencia/cadencia media, pulso/
 - **Tests:** `npm test` (vitest) cubre convergencia de `stepSpeed`, `powerRequired`, `itemSpeed`, rebufo y la lógica de sala.
 
 Pendiente a propósito (no se puede validar sin el rodillo o requiere decisión de diseño): usar el modo simulación (0x11) con la marcha convertida en pendiente efectiva; bonificaciones de meta volante como tiempo en lugar de metros; validación de W/kg en servidor con la misma física; autoguardado de la grabación (IndexedDB); calibrar `PACE` simulando cada ruta; añadir rampas cortas del 8–10 % a las rutas.
+
+## 16. Segunda tanda de cambios
+
+- **Bonificaciones en tiempo (antes en metros):** metas volantes y premio de montaña dan `BONUS_S = [8, 5, 3]` s a los tres primeros. La **distancia física no cambia**; se descuenta del tiempo final (`t = tiempo − bonificación`) y la clasificación en directo ordena por `d + bonus·v`. El FIT y la velocidad media quedan coherentes; el resumen muestra la bonificación.
+- **Validación en servidor** (`worker/rules.ts`, `minPowerW`): con la misma física pero el caso más favorable (CdA 0,18, viento de cola 2,8 m/s, sin pedalear en bajadas: el balance de energía deja solo rodadura y aire) se calcula la potencia mínima para ese tiempo y peso. Se rechaza el tiempo si exigiría > 7,5 W/kg o si la potencia declarada es < 65 % de esa mínima. **Sigue sin poder detectar que alguien mienta en el peso y los vatios a la vez.**
+- **Autoguardado:** cada 20 s se guarda la grabación en `localStorage` (`rodillo.autosave.v1`); si se recarga la página a mitad de rodada, aparece un aviso y la tecla **R** en el menú descarga su FIT (sin mapa). Se borra al terminar la rodada.
+- **Calibración de rivales:** `tests/pace.test.ts` simula 6 carreras por ruta sin jugador ni viento y mide la potencia media real. Con `PACE = 0,95` sale 0,985–1,007 del ritmo elegido (con 0,93 salía 0,967–0,994).
+- **Rutas con rampas cortas:** el generador añade una rampa de 250–400 m (+4,5–6 puntos de pendiente) por cada ~20 km, sobre tramos que ya suben o son llanos; los picos suavizados llegan al 7–10 % en casi todas las rutas (Pradera 20/30/40 se quedan en 5–7 %). El desnivel total de cada ruta no cambia. **Los récords de «sombra» guardados antes de esta versión no son comparables.**

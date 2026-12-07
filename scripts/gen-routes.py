@@ -91,6 +91,15 @@ def profile(world, km, seed, k):
         f = km_ if t == 'main' else kf
         grades += [g * f] * max(1, round(L / STEP))
     grades = smooth(grades, 8)          # transiciones suaves (+-160 m)
+    # rampas cortas (muros): una por cada ~20 km, 250-400 m con +4..5,5 puntos de pendiente encima de la base (picos de 8-10 %)
+    rr = random.Random(seed + 7); ng = len(grades)
+    for _ in range(max(1, round(km / 20))):
+        L = int(rr.uniform(250, 400) / STEP); amp = rr.uniform(4.5, 6.0)
+        cand = [rr.randint(int(ng * 0.10), max(int(ng * 0.10) + 1, int(ng * 0.88) - L)) for _ in range(14)]
+        s = max(cand, key=lambda c: sum(grades[c:c + L]) / max(1, len(grades[c:c + L])))   # sobre un tramo que ya sube o es llano, no en una bajada
+        for i in range(L):
+            if s + i >= ng: break
+            x = min(i, L - 1 - i) / 6.0; grades[s + i] += amp * (3 * min(1, x) ** 2 - 2 * min(1, x) ** 3)   # bordes suaves de ~120 m
     es = [0.0]
     for i, g in enumerate(grades):
         d = i * STEP; g += 0.25 * math.sin(d / 230 + ph[0]) + 0.2 * math.sin(d / 90 + ph[1])

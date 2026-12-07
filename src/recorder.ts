@@ -9,6 +9,8 @@ export class Recorder {
   private startedAt = 0;
   private lastSec = -1;
 
+  get start() { return this.startedAt; }
+  restore(samples: Sample[], startedAt: number) { this.samples = samples; this.startedAt = startedAt; this.lastSec = samples.length ? Math.floor(samples[samples.length - 1].t) : -1; }
   clear() { this.samples = []; this.lastSec = -1; this.startedAt = 0; }
   /** Llamar cada frame con el tiempo de actividad ya acumulado. */
   tick(elapsed: number, power: number, cadence: number, speed: number, distance: number, hr = 0) {
