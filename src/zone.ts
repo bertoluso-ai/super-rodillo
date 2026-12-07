@@ -1,6 +1,6 @@
 // "Mi zona": historial de rodadas, logros y medallas. Todo se guarda en el navegador (localStorage).
 export interface RideRec {
-  id: string; ts: number; mode: 'free' | 'workout' | 'race' | 'cup'; routeId: string; routeName: string; km: number;
+  id: string; ts: number; mode: 'free' | 'workout' | 'race' | 'cup' | 'online'; routeId: string; routeName: string; km: number;
   seconds: number; distanceM: number; gainM: number; avgW: number; maxW: number; avgHr: number; wkg: number;
   rank: number; of: number; done: boolean;
 }
@@ -42,7 +42,7 @@ export function recordRide(c: RideCtx): Achievement[] {
   const gk = genKm(r.routeId);
   if (r.mode !== 'workout' && r.done && gk && [20, 30, 40, 50].includes(gk)) got('s' + gk);
   if (r.mode === 'workout' && c.workoutDone) got('rutina');
-  if (r.mode === 'race' && r.done) {
+  if ((r.mode === 'race' || r.mode === 'online') && r.done) {
     if (r.rank === 1) { z.medals.gold++; got('oro'); } else if (r.rank === 2) { z.medals.silver++; got('plata'); } else if (r.rank === 3) { z.medals.bronze++; got('bronce'); }
   }
   if (c.cupWonKm) { z.rainbows[c.cupWonKm] = (z.rainbows[c.cupWonKm] ?? 0) + 1; got('arco' + c.cupWonKm); }

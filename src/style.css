@@ -108,15 +108,15 @@ small { font-size: .6rem; }
 #sel-right > #sel-prof { height: 6.5rem; margin-top: auto !important; display: block; width: 100%; image-rendering: pixelated; margin-top: .4rem; border: .125rem solid #fff; box-sizing: border-box; }
 
 /* ---------- opciones de carrera ---------- */
-#opts, #cups, #cupnew { position: absolute; inset: 0; background: rgba(0,0,0,.75); display: flex; align-items: center; justify-content: center; z-index: 5; }
-#opts .sheet, #cups .sheet, #cupnew .sheet { width: 31rem; background: var(--ink); border: .125rem solid #fff; padding: .8rem 1rem; }
-#opts h2, #cups h2, #cupnew h2 { margin: 0 0 .6rem !important; font-size: .8rem !important; text-align: center; }
+#opts, #cups, #cupnew, #lobby { position: absolute; inset: 0; background: rgba(0,0,0,.75); display: flex; align-items: center; justify-content: center; z-index: 5; }
+#opts .sheet, #cups .sheet, #cupnew .sheet, #lobby .sheet { width: 31rem; background: var(--ink); border: .125rem solid #fff; padding: .8rem 1rem; }
+#opts h2, #cups h2, #cupnew h2, #lobby h2 { margin: 0 0 .6rem !important; font-size: .8rem !important; text-align: center; }
 .orow { display: flex; align-items: center; gap: .3rem; margin-bottom: .4rem; font-size: .5rem; }
 .orow > i { font-style: normal; flex: 1; color: #dde; line-height: 1.4; } .orow > i small { display: block; color: #889; font-size: .4rem; }
 .orow .chip { min-width: 2rem; } .orow .chip.on { background: #2f9a4a; border-color: #fff; } .orow .chip.off { background: #3a2a30; color: #998; }
 .orow b { font-weight: normal; width: 3rem; text-align: center; color: var(--yellow); }
 .osep { height: .125rem; background: #334; margin: .5rem 0; }
-#opts .sm-btns, #cups .sm-btns, #cupnew .sm-btns { justify-content: center; gap: .6rem; }
+#opts .sm-btns, #cups .sm-btns, #cupnew .sm-btns, #lobby .sm-btns { justify-content: center; gap: .6rem; }
 
 /* ---------- extras de carrera ---------- */
 #fx { position: absolute; left: .5rem; bottom: .6rem; width: 9.5rem; background: var(--panel); border: .125rem solid #fff; box-shadow: 0 0 0 .125rem #000; padding: .3rem .4rem; font-size: .45rem; line-height: 1.7; text-transform: uppercase; }
@@ -199,3 +199,7 @@ small { font-size: .6rem; }
 .ti.gap { margin-top: .5rem; } .ti.go { justify-content: center; } .ti.go .lab { font-size: .95rem; }
 #titems { column-gap: 1.2rem; }
 #tmenu { left: 8rem; width: 24rem; padding: .6rem 1.2rem .6rem 1rem; } #titems { column-gap: 1rem; } .ti.half .st { max-width: 3.6rem; }
+/* carrera en vivo */
+.codein { width: 4.6rem; background: var(--ink); border: .125rem solid #fff; padding: .3rem; font-size: .6rem; text-align: center; text-transform: uppercase; } .onmsg { font-size: .45rem; color: var(--yellow); line-height: 1.5; text-transform: uppercase; margin: .2rem 0; }
+#lb-body { font-size: .55rem; min-height: 8rem; text-transform: uppercase; } .lbroute { color: var(--yellow); margin-bottom: .5rem; } .lbp { display: flex; justify-content: space-between; background: #14142a; padding: .25rem .5rem; margin-bottom: .2rem; } .lbp.me { background: var(--yellow); color: #101018; } .lbp em { font-style: normal; font-size: .4rem; opacity: .8; } .lbhint { margin-top: .6rem; font-size: .42rem; color: #99a; line-height: 1.5; }
+#lb-start { background: var(--yellow) !important; color: #101018; }

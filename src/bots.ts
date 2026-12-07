@@ -27,6 +27,7 @@ export interface Bot {
   def: RiderDef; style: Style; cfg: RiderConfig; ftp: number; effort: number; phase: number; lane: number;
   d: number; v: number; power: number; finishT: number | null; phase2: number;
   attackLeft: number; tired: number; nextAttack: number; hot: number; // hot: tramo de sprint/premio (esfuerzo extra)
+  remote?: { id: string; alias: string }; // jugador humano de una sala online (su posicion llega por red)
   fxMul: number; fxLeft: number; // efecto de objeto (jeringa, chincheta...)
   mood: Mood; moodLeft: number; wbal: number; spent: boolean; // wbal: reserva para esfuerzos por encima del FTP
 }

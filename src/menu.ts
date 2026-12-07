@@ -9,6 +9,8 @@ import { fmtTime } from './hud';
 import { RESPONSES, RESPONSE_ORDER } from './response';
 import { ACHIEVEMENTS, loadZone, totals } from './zone';
 import { identity, register, fetchTop } from './online';
+import { Multi, net, newCode } from './multi';
+import { genKm } from './zone';
 import { MENU_SONGS, getSong, setSong } from './audio';
 import { pickBotIds } from './bots';
 import { loadGhost, cupRoute, loadCups, newCup, getCup, deleteCup, cupDone, cupTable, CUP_WORLDS, type Cup } from './race';
@@ -19,7 +21,7 @@ export interface MenuHooks {
   profile: Profile; saveProfile(): void; setRider(id: string): void;
   connectTrainer(): Promise<string>; connectClick(): Promise<string>; connectHrm(): Promise<string>;
   trainerReady(): boolean; trainerStatus(): Status; clickStatus(): Status; hrmStatus(): Status;
-  start(): void; exportLast(): void; hasActivity(): boolean;
+  start(): void; startOnline(inMs: number): void; exportLast(): void; hasActivity(): boolean;
 }
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -194,10 +196,63 @@ function chipRow(label: string, opts: { t: string; on: boolean; f: () => void }[
   opts.forEach((o) => { const b = document.createElement('button'); b.className = 'chip' + (o.on ? ' sel' : ''); b.textContent = o.t; b.onclick = () => { o.f(); saveApp(); renderRoutine(); renderInfo(); }; row.appendChild(b); });
   return row;
 }
+// =================== CARRERA EN VIVO (SALAS) ===================
+let onMsg = 'CREA UNA SALA O ENTRA CON EL CODIGO DE UN AMIGO', joinCode = '';
+function renderOnlinePanel(box: HTMLElement) {
+  const row = document.createElement('div'); row.className = 'crow'; const l = document.createElement('i'); l.textContent = 'SALA'; row.appendChild(l);
+  const mk = (t: string, f: () => void, sel = false) => { const b = document.createElement('button'); b.className = 'chip' + (sel ? ' sel' : ''); b.textContent = t; b.onclick = f; return b; };
+  const inp = document.createElement('input'); inp.className = 'codein'; inp.maxLength = 4; inp.placeholder = 'CODIGO'; inp.value = joinCode; inp.autocomplete = 'off';
+  inp.addEventListener('input', () => { inp.value = inp.value.toUpperCase().replace(/[^A-Z]/g, ''); joinCode = inp.value; });
+  inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); void joinRoom(); } });
+  row.append(mk('CREAR', () => void createRoom(), true), inp, mk('UNIRSE', () => void joinRoom()));
+  const msg = document.createElement('div'); msg.className = 'onmsg'; msg.id = 'onmsg'; msg.textContent = identity() ? onMsg : 'PRIMERO REGISTRA UN ALIAS EN MI ZONA';
+  box.append(row, msg);
+}
+const setOnMsg = (t: string) => { onMsg = t; const e = document.getElementById('onmsg'); if (e) e.textContent = t; };
+function bindRoom(m: Multi) {
+  net.m?.close(); net.m = m;
+  m.onRoom = () => renderLobby();
+  m.onGo = (ms) => { $('lobby').hidden = true; H.startOnline(ms); };
+  m.onClose = (why) => { if (net.m === m) { net.m = null; $('lobby').hidden = true; setOnMsg(`SALA CERRADA: ${why.toUpperCase()}`); } };
+  renderLobby(); $('lobby').hidden = false;
+}
+function guard(): boolean {
+  if (!identity()) { setOnMsg('PRIMERO REGISTRA UN ALIAS EN MI ZONA'); return false; }
+  if (!H.trainerReady()) { setOnMsg('CONECTA EL RODILLO PARA JUGAR'); return false; }
+  return true;
+}
+async function createRoom() {
+  if (!guard()) return;
+  if (!genKm(app.routeId)) { setOnMsg('ELIGE UNA RUTA PROPIA DE 20 A 50 KM'); return; }
+  setOnMsg('CREANDO SALA…');
+  for (let i = 0; i < 4; i++) {
+    try { bindRoom(await Multi.open(newCode(), H.profile.rider, { route: app.routeId })); setOnMsg('SALA CREADA'); return; }
+    catch (e) { const t = (e as Error).message; if (!/YA HA EMPEZADO|YA ESTAS|NO EXISTE|EN USO/.test(t)) { setOnMsg(t); return; } }
+  }
+  setOnMsg('NO SE PUDO CREAR LA SALA, REINTENTA');
+}
+async function joinRoom() {
+  if (!guard()) return;
+  if (joinCode.length !== 4) { setOnMsg('ESCRIBE EL CODIGO DE 4 LETRAS'); return; }
+  setOnMsg('ENTRANDO…');
+  try { bindRoom(await Multi.open(joinCode, H.profile.rider)); setOnMsg('DENTRO DE LA SALA'); } catch (e) { setOnMsg((e as Error).message); }
+}
+function renderLobby() {
+  const m = net.m, r = m?.room; if (!m || !r) return;
+  $('lb-title').textContent = `SALA ${r.code}`;
+  const route = catalog.find((x) => x.file === r.route);
+  $('lb-body').innerHTML = `<div class="lbroute">${(route?.name ?? r.route).toUpperCase()} · ${genKm(r.route) ?? '?'} KM</div>` +
+    r.players.map((p) => `<div class="lbp${p.id === m.me ? ' me' : ''}"><span>${p.alias}</span><em>${p.id === r.host ? 'ANFITRION' : ''}</em></div>`).join('') +
+    `<div class="lbhint">${m.isHost ? 'PASA EL CODIGO A TUS AMIGOS Y PULSA INICIAR CUANDO ESTEIS TODOS' : 'ESPERANDO A QUE EL ANFITRION INICIE LA CARRERA'}</div>`;
+  ($('lb-start') as HTMLButtonElement).hidden = !m.isHost;
+}
+function leaveRoom() { net.m?.close(); net.m = null; $('lobby').hidden = true; setOnMsg('HAS SALIDO DE LA SALA'); }
+
 function renderRoutine() {
   const box = $('routine'); box.replaceChildren();
   const mode = (m: typeof app.mode) => () => { app.mode = m; };
-  box.appendChild(chipRow('MODO', [{ t: 'LIBRE', on: app.mode === 'free', f: mode('free') }, { t: 'ENTRENO', on: app.mode === 'workout', f: mode('workout') }, { t: 'CARRERA', on: app.mode === 'race', f: mode('race') }, { t: 'COPA', on: app.mode === 'cup', f: mode('cup') }]));
+  box.appendChild(chipRow('MODO', [{ t: 'LIBRE', on: app.mode === 'free', f: mode('free') }, { t: 'ENTRENO', on: app.mode === 'workout', f: mode('workout') }, { t: 'CARRERA', on: app.mode === 'race', f: mode('race') }, { t: 'COPA', on: app.mode === 'cup', f: mode('cup') }, { t: 'ONLINE', on: app.mode === 'online', f: mode('online') }]));
+  if (app.mode === 'online') renderOnlinePanel(box);
   if (app.mode === 'workout') {
     const zrow = chipRow('ZONA', (Object.keys(ZONES) as ZoneId[]).map((z) => ({ t: ZONES[z].short, on: app.zone === z, f: () => { app.zone = z; } }))); // el nivel va en la misma fila
     box.appendChild(chipRow('SERIE', SERIES_MIN.map((m) => ({ t: `${m}'`, on: app.seriesMin === m, f: () => { app.seriesMin = m; } }))));
@@ -329,6 +384,8 @@ function renderInfo() {
   } else if (app.mode === 'cup') {
     const c = getCup(app.cupId);
     work = c ? (cupDone(c) ? `COPA ${c.km} KM COMPLETADA` : `COPA ${c.km} KM · CARRERA ${c.results.length + 1}/4: ${CUP_WORLDS[c.results.length]}\nRIVALES ~${c.rivalPct}% DE TU FTP`) : 'COPA: 4 CARRERAS, UNA POR MUNDO\nCREA UNA O ELIGE UNA EMPEZADA';
+  } else if (app.mode === 'online') {
+    work = 'ONLINE: CARRERA EN VIVO CONTRA TUS AMIGOS\nSIN OBJETOS, VIENTO NI LLUVIA';
   } else if (isRace()) work = `CARRERA\nRIVALES ~${app.opts.rivalPct}% DE TU FTP (~${Math.round(ftp * app.opts.rivalPct / 100)} W)`;
   $('sel-info').textContent = `${routeInfo.toUpperCase()}\n${work}`;
   ($('sel-info') as HTMLElement).style.whiteSpace = 'pre-line';
@@ -345,7 +402,8 @@ export async function initMenu(hooks: MenuHooks) {
   $('cupnew-ok').onclick = () => { const c = newCup(nc.km, nc.pct, pickBotIds(H.profile.rider)); app.cupId = c.id; saveApp(); $('cupnew').hidden = true; renderCups(); renderRoutine(); renderInfo(); };
   $('cups-del').onclick = () => { if (app.cupId && confirm('¿Borrar esta copa y sus resultados?')) { deleteCup(app.cupId); app.cupId = ''; saveApp(); renderCups(); } };
   $('opts-close').onclick = () => { $('opts').hidden = true; renderInfo(); };
-  $('b-back').onclick = () => showScreen('title'); $('b-go').onclick = () => { const c = getCup(app.cupId); if (app.mode === 'cup' && (!c || cupDone(c))) openCups(); else H.start(); };
+  $('b-back').onclick = () => showScreen('title'); $('b-go').onclick = () => { if (app.mode === 'online') { if (net.m) { renderLobby(); $('lobby').hidden = false; } else setOnMsg('CREA UNA SALA O ENTRA CON UN CODIGO'); return; } const c = getCup(app.cupId); if (app.mode === 'cup' && (!c || cupDone(c))) openCups(); else H.start(); };
+  $('lb-start').onclick = () => net.m?.start(); $('lb-leave').onclick = leaveRoom;
   $('z-back').onclick = () => showScreen('title'); $('rk-back').onclick = () => showScreen('title');
   for (const [id, key] of [['in-mass', 'massKg'], ['in-ftp', 'ftp'], ['z-mass', 'massKg'], ['z-ftp', 'ftp']] as const) $(id).addEventListener('change', (e) => { const v = parseFloat((e.target as HTMLInputElement).value); if (v > 0) { H.profile[key] = v; H.saveProfile(); renderInfo(); } });
   $('file-gpx').addEventListener('change', async (ev) => {
@@ -355,6 +413,7 @@ export async function initMenu(hooks: MenuHooks) {
   });
   window.addEventListener('keydown', (e) => {
     if (e.target instanceof HTMLInputElement) return;
+    if (!$('lobby').hidden) { if (e.key === 'Escape') { leaveRoom(); e.preventDefault(); } return; }
     if (!$('cupnew').hidden) { if (e.key === 'Escape') { $('cupnew').hidden = true; e.preventDefault(); } return; }
     if (!$('cups').hidden) { if (e.key === 'Escape' || e.key === 'Enter') { $('cups-close').click(); e.preventDefault(); } return; }
     if (!$('opts').hidden) { if (e.key === 'Escape' || e.key === 'Enter') { $('opts').hidden = true; renderInfo(); e.preventDefault(); } return; }

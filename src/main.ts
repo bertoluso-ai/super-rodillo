@@ -16,6 +16,7 @@ import { buildCheckpoints, BONUS_M, makeWind, loadGhost, saveGhost, ghostAt, CUP
 import { RESPONSES, cadenceTc } from './response';
 import { recordRide, genKm, type RideRec } from './zone';
 import { identity, submitScore } from './online';
+import { net, Multi } from './multi';
 import { buildGates, draw, itemSpeed, ITEMS, ITEM_ORDER, EFFECT_S, type Gate, type Draw, type ItemId } from './items';
 import { music, sfx, toggleMute, isMuted, unlockAudio } from './audio';
 import { riderPortrait } from './sprites';
@@ -109,23 +110,30 @@ function currentWorkout(): Workout | null {
   if (app.mode !== 'workout') return null;
   return buildWorkout(specOf());
 }
-function startRide() {
+const online = () => app.mode === 'online';
+function startRide(cdSec = 3) {
   exportGeo = geoAt(getCourse()); workout = currentWorkout(); resetSession(); screen = 'ride'; showScreen('ride'); music('race');
   const o = app.opts, len = getCourse().length;
-  raceOn = isRace(); finalRank = 0; bots = []; raceLen = 0; checkpoints = []; items = []; windFn = () => 0; rain = false; ghost = null; hideRace(); updateFx([]);
+  raceOn = isRace() || online(); finalRank = 0; bots = []; raceLen = 0; checkpoints = []; items = []; windFn = () => 0; rain = false; ghost = null; hideRace(); updateFx([]);
   if (raceOn) {
     raceLen = isFinite(len) ? len : 20000; // la carrera mide lo que la ruta
-    const inCup = app.mode === 'cup' && cup, ids = inCup ? cup!.botIds : pickBotIds(rider.rider), pct = inCup ? cup!.rivalPct : o.rivalPct;
-    bots = makeBots(ids, rider.ftp * (pct / 100), rider.massKg, rider.cda, rider.crr);
-    if (o.sprints) checkpoints = buildCheckpoints(raceLen);
-    if (o.boxes) items = buildGates(raceLen);
-    if (o.wind) windFn = makeWind();
-    rain = o.rain && Math.random() < 0.3;
+    if (online()) { // carrera en vivo: los rivales son las personas de la sala; sin objetos, viento ni lluvia para que sea igual para todos
+      const others = (net.m?.room?.players ?? []).filter((p) => p.id !== net.m!.me);
+      bots = makeBots(others.map((p) => getRider(p.rider).id), rider.ftp, rider.massKg, rider.cda, rider.crr);
+      bots.forEach((b, i) => { b.remote = { id: others[i].id, alias: others[i].alias }; });
+    } else {
+      const inCup = app.mode === 'cup' && cup, ids = inCup ? cup!.botIds : pickBotIds(rider.rider), pct = inCup ? cup!.rivalPct : o.rivalPct;
+      bots = makeBots(ids, rider.ftp * (pct / 100), rider.massKg, rider.cda, rider.crr);
+      if (o.sprints) checkpoints = buildCheckpoints(raceLen);
+      if (o.boxes) items = buildGates(raceLen);
+      if (o.wind) windFn = makeWind();
+      rain = o.rain && Math.random() < 0.3;
+    }
   }
-  if (!workout && isFinite(len) && o.ghost) ghost = loadGhost(app.routeId);
+  if (!workout && isFinite(len) && o.ghost && !online()) ghost = loadGhost(app.routeId);
   const defs = bots.map((b) => b.def); if (ghost) defs.push(getRider(rider.rider));
   world.setBots(defs, ghost ? defs.length - 1 : -1); world.setItems(items); world.setRain(rain); $('rain').hidden = !rain;
-  if (raceOn) { phase = 'countdown'; cdLeft = 3; sfx('beep'); }
+  if (raceOn) { phase = 'countdown'; cdLeft = cdSec; sfx('beep'); }
   $('summary').hidden = true; $('b-pause').textContent = 'PAUSA';
 }
 /** Copa guardada: corre la siguiente carrera pendiente (una por mundo). Falso si no hay copa valida. */
@@ -134,10 +142,11 @@ async function startCup(): Promise<boolean> {
   cup = c; app.routeId = cupRoute(c.results.length, c.km); await applyRoute(); startRide(); return true;
 }
 function toMenu() {
+  net.m?.close(); net.m = null;
   trainer.setTargetPower(null); screen = 'menu'; $('summary').hidden = true; bigText(''); updateFx([]); $('rain').hidden = true; world.setRain(false); music('menu'); showScreen('select');
 }
 function togglePause() {
-  if (phase === 'countdown' || phase === 'done') return;
+  if (online() || phase === 'countdown' || phase === 'done') return; // en una carrera en vivo no se puede pausar
   if (phase === 'running') phase = 'paused'; else if (phase === 'paused' || phase === 'ready') phase = 'running';
   $('b-pause').textContent = phase === 'paused' ? 'SIGUE' : 'PAUSA';
 }
@@ -145,7 +154,7 @@ interface Row { name: string; d: number; gap: string; me: boolean; t: number; fx
 /** Clasificacion actual: distancia recorrida y diferencia en segundos respecto a ti. */
 function standings(): Row[] {
   const v = Math.max(speed, 4);
-  const all: Row[] = [{ name: 'YO', d: distance, gap: '', me: true, t: elapsed, fx: myFx.left > 0 && myFx.id ? (ITEMS[myFx.id].good ? 1 : -1) : 0 }, ...bots.map((b) => ({ name: b.def.name, d: b.d, gap: '', me: false, fx: b.fxLeft > 0 ? (b.fxMul > 1 ? 1 : -1) : 0, t: b.finishT ?? elapsed + (raceLen - b.d) / Math.max(b.v, 3) }))];
+  const all: Row[] = [{ name: 'YO', d: distance, gap: '', me: true, t: elapsed, fx: myFx.left > 0 && myFx.id ? (ITEMS[myFx.id].good ? 1 : -1) : 0 }, ...bots.map((b) => ({ name: b.remote?.alias ?? b.def.name, d: b.d, gap: '', me: false, fx: b.fxLeft > 0 ? (b.fxMul > 1 ? 1 : -1) : 0, t: b.finishT ?? elapsed + (raceLen - b.d) / Math.max(b.v, 3) }))];
   all.sort((a, b) => b.d - a.d);
   for (const x of all) if (!x.me) { const s = Math.round((x.d - distance) / v); x.gap = (s > 0 ? '+' : s < 0 ? '-' : '') + Math.abs(s) + 'S'; }
   return all;
@@ -153,6 +162,7 @@ function standings(): Row[] {
 function finish(title: string) {
   if (phase === 'done') return;
   phase = 'done'; trainer.setTargetPower(null);
+  if (online() && net.m && distance >= raceLen - 5) net.m.fin(elapsed);
   const s = recorder.stats(), cad = recorder.samples.length ? recorder.samples.reduce((a, x) => a + x.cadenceRpm, 0) / recorder.samples.length : 0;
   const hrs = recorder.samples.map((x) => x.hr).filter((v) => v > 0);
   $('sm-title').textContent = title;
@@ -167,7 +177,7 @@ function finish(title: string) {
   if (raceOn) {
     const finished = distance >= raceLen - 5; // si abandonas quedas ultimo, sin tiempo
     const me = { id: 'YO', name: 'YO', def: getRider(rider.rider), t: finished ? elapsed : Infinity };
-    const rows = [me, ...bots.map((b) => ({ id: b.def.id, name: b.def.name, def: b.def, t: b.finishT ?? elapsed + (raceLen - b.d) / Math.max(b.v, 3) }))].sort((a, b) => a.t - b.t);
+    const rows = [me, ...bots.map((b) => ({ id: b.def.id, name: b.remote?.alias ?? b.def.name, def: b.def, t: b.finishT ?? elapsed + (raceLen - b.d) / Math.max(b.v, 3) }))].sort((a, b) => a.t - b.t);
     finalRank = rows.findIndex((x) => x.id === 'YO') + 1;
     drawPodium(pod, rows.slice(0, 3).map((x) => x.def));
     if (finished) sfx('finish');
@@ -200,7 +210,7 @@ function finish(title: string) {
   if (news.length) sfx('finish');
   // marca online: solo rutas propias de 20-50 km completas, en libre o carrera
   const on = $('sm-online'); on.hidden = true;
-  if (rec.done && genKm(rec.routeId) && (rec.mode === 'free' || rec.mode === 'race') && identity()) {
+  if (rec.done && genKm(rec.routeId) && (rec.mode === 'free' || rec.mode === 'race' || rec.mode === 'online') && identity()) {
     on.hidden = false; on.textContent = 'SUBIENDO TU MARCA…';
     submitScore({ route: rec.routeId, seconds: rec.seconds, avgW: rec.avgW, mass: rider.massKg, mode: rec.mode })
       .then((p) => { if (p) on.textContent = `CLASIFICACION ${genKm(rec.routeId)} KM: TIEMPO #${p.rankTime} · W/KG #${p.rankWkg} DE ${p.of}`; })
@@ -288,7 +298,7 @@ function tick(now: number) {
   // condiciones: viento, lluvia y rebufo (solo en carrera)
   const wind = raceOn ? windFn(distance) : 0, crrMul = rain ? 1.25 : 1;
   drafting = 0;
-  if (raceOn && o.draft && phase === 'running') {
+  if (raceOn && (o.draft || online()) && phase === 'running') {
     let best = 99; for (const b of bots) { const gap = b.d - distance; if (gap > 1.5 && gap < 14 && gap < best) best = gap; }
     if (best < 99) drafting = 1 - (best - 1.5) / 12.5;
   }
@@ -303,7 +313,7 @@ function tick(now: number) {
       speed = Math.max(vk, coast);
       gearTarget = vk >= coast ? powerRequired(vk, smoothGrade, cfg, wind) : 0; // rueda libre: sin carga
     } else { smoothCad = cadence; speed = stepSpeed(speed, power, smoothGrade, cfg, dt, wind); }
-    const before = distance, turboOn = !raceOn || o.turbo, boost = workout ? 1 : turbo.update(dt, power, rider.ftp, turboOn); // turbo: solo fuera de los entrenos
+    const before = distance, turboOn = !raceOn || (o.turbo && !online()), boost = workout ? 1 : turbo.update(dt, power, rider.ftp, turboOn); // turbo: solo fuera de los entrenos
     world.setBoost(boost > 1); if (myFx.left > 0) myFx.left -= dt;
     const vItem = myFx.left > 0 && myFx.id ? itemSpeed(speed, ITEMS[myFx.id].mul, smoothGrade, cfg, wind) : speed;
     effSpeed = vItem * boost;
@@ -312,6 +322,7 @@ function tick(now: number) {
     recorder.tick(elapsed, power, cadence, speed, distance, hrNow);
     crank += (cadence / 60) * Math.PI * 2 * dt;
     if (Math.floor(elapsed) > ghostRec.length - 1) ghostRec.push(distance);
+    if (online() && net.m) net.m.pos(distance, effSpeed, now);
     if (raceOn) {
       distance += crossCheckpoints(before, distance, 'YO');
       for (const cp of checkpoints) if (!cp.warned && cp.d - distance < 450 && cp.d > distance) { cp.warned = true; toastOnce(`${cp.label} EN 450 M`, 3000); sfx('sprint'); }
@@ -321,6 +332,11 @@ function tick(now: number) {
       }
       if (raffle) { raffle.t += dt; if (raffle.t >= RAFFLE_SPIN && !raffle.applied) { raffle.applied = true; applyDraw(raffle.d); } if (raffle.t > RAFFLE_SPIN + RAFFLE_SHOW) { raffle = null; updateRoulette(null); } }
       for (const b of bots) {
+        if (b.remote) { // jugador humano: posicion estimada a partir de lo ultimo que mando
+          const rp = net.m?.remotes.get(b.remote.id);
+          if (rp) { const target = Multi.dAt(rp, now); b.v = rp.v; b.d += (Math.max(b.d, target) - b.d) * Math.min(1, dt * 10); if (rp.secs !== null) b.finishT = rp.secs; }
+          b.phase2 += (b.v / 2.1) * Math.PI * 2 * dt / 2.2; continue;
+        }
         const prev = b.d; b.hot = checkpoints.some((cp) => cp.d - b.d > 0 && cp.d - b.d < 450) ? 1 : 0;
         let gapAhead = distance > b.d ? distance - b.d : 99; for (const o2 of bots) if (o2 !== b && o2.d > b.d && o2.d - b.d < gapAhead) gapAhead = o2.d - b.d;
         const ev = stepBot(b, { t: elapsed, dt, finish: raceLen, wind: windFn(b.d), crrMul, gapAhead, gapPlayer: distance - b.d }); b.phase2 += (b.v / 2.1) * Math.PI * 2 * dt / 2.2;
@@ -354,7 +370,7 @@ function tick(now: number) {
   banner.hidden = !msg; if (msg) banner.textContent = msg;
   if (phase !== 'running') effSpeed = speed;
   bigText(phase === 'countdown' ? String(Math.max(1, Math.ceil(cdLeft))) : performance.now() < goUntil ? '¡YA!' : '');
-  const turboOn = (!raceOn || o.turbo) && !workout;
+  const turboOn = (!raceOn || (o.turbo && !online())) && !workout;
   updateTurbo(screen === 'ride' && turboOn, turbo.charge, turbo.active, turbo.boostLeft);
   // panel de condiciones
   const fx: { t: string; c?: 'on' | 'good' | 'bad' }[] = [];
@@ -390,6 +406,7 @@ await initMenu({
   clickStatus: () => (click ? ok(click.name) : off()),
   hrmStatus: () => (hrm ? ok(hrm.name) : off()),
   start: async () => { if (!trainerReady()) { showScreen('title'); return; } if (app.mode === 'cup') { if (!(await startCup())) toast('Elige o crea una copa antes de salir', 3000); } else { await applyRoute(); startRide(); } },
+  startOnline: async (inMs: number) => { const rm = net.m?.room; if (!rm) return; app.routeId = rm.route; await applyRoute(); startRide(inMs / 1000); },
   exportLast, hasActivity: () => recorder.samples.length > 0,
 });
 requestAnimationFrame(frame);

@@ -16,7 +16,7 @@ export interface ScoreIn { route: string; seconds: number; avgW: number; mass: n
 export function checkScore(s: ScoreIn): string | null {
   const km = kmOfRoute(s.route); if (!km) return 'ruta no valida';
   if (![s.seconds, s.avgW, s.mass].every((v) => typeof v === 'number' && isFinite(v))) return 'datos no validos';
-  if (s.mode !== 'free' && s.mode !== 'race') return 'modo no valido';
+  if (s.mode !== 'free' && s.mode !== 'race' && s.mode !== 'online') return 'modo no valido';
   const v = km * 1000 / s.seconds; // m/s medios
   if (v > 22 || v < 1.5) return 'tiempo no creible';
   if (s.mass < 40 || s.mass > 150) return 'peso no valido';

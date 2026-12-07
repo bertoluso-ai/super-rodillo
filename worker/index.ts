@@ -1,9 +1,10 @@
 // Servidor ligero (Cloudflare Worker + D1): alias, marcas y clasificaciones. Lo demas lo sirve como web estatica.
 import { cleanAlias, checkScore, ROUTE_RE } from './rules';
+export { Room } from './room';
 
 interface D1Stmt { bind(...v: unknown[]): D1Stmt; first<T = Record<string, unknown>>(): Promise<T | null>; all<T = Record<string, unknown>>(): Promise<{ results: T[] }>; run(): Promise<unknown>; }
 interface D1 { prepare(sql: string): D1Stmt; batch(s: D1Stmt[]): Promise<unknown>; }
-interface Env { DB?: D1; ASSETS: { fetch(r: Request): Promise<Response> }; }
+interface Env { DB?: D1; ASSETS: { fetch(r: Request): Promise<Response> }; ROOMS?: { idFromName(n: string): unknown; get(id: unknown): { fetch(r: Request): Promise<Response> } }; }
 
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
@@ -29,6 +30,11 @@ export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
+    if (url.pathname === '/api/room') { // carrera en vivo: el WebSocket lo atiende la sala (un Durable Object por codigo)
+      const code = (url.searchParams.get('code') ?? '').toUpperCase();
+      if (!env.ROOMS || !/^[A-Z]{4}$/.test(code)) return json({ error: 'sala no disponible' }, 400);
+      return env.ROOMS.get(env.ROOMS.idFromName(code)).fetch(req);
+    }
     if (!env.DB) return json({ error: 'servidor sin base de datos' }, 503);
     const db = env.DB; await init(db);
     try {
