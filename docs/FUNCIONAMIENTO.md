@@ -183,7 +183,7 @@ Mundos: Pradera, Otoño, Sol y Alpes, en 20/30/40/50 km. Se generan con `scripts
 Cada rival tiene: FTP propio, estilo (`cl` en subida, `fl` en llano, `sp` punta final, `aggr` ganas de atacar), humor, reserva y estado de ataque. Simulan la misma física que el jugador con su propia masa.
 
 Creación (`makeBots`):
-- `ftpBot = ftpRival · (1 + nivel[i] + forma)`, con `ftpRival = FTP_jugador · pct/100` (`pct` = «Rivales» en opciones; por defecto 80 %), `nivel` ∈ {−6, −3, 0, +3, +5,5 %} repartido al azar y `forma` ∈ ±2 %.
+- `ftpBot = ftpRival · (1 + nivel[i] + forma)`, con `ftpRival = FTP_jugador · pct/100` (`pct` = «Rivales» en opciones; por defecto 100 %; el usuario usó 80 %), `nivel` ∈ {−6, −3, 0, +3, +5,5 %} repartido al azar y `forma` ∈ ±2 %.
 - Masa = (peso del jugador + 8 kg) × `[1,06; 0,97; 1,0; 0,94; 1,03]`; mismo `CdA` y `Crr` que el jugador.
 
 Potencia en cada paso (`stepBot`):
