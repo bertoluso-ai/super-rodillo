@@ -1,7 +1,7 @@
 // Rivales de la carrera: ciclistas con FTP parecido al tuyo, misma fisica y un caracter segun quien sean:
 // escaladores que aprietan en las subidas, rodadores que van fuertes en llano, esprinters con punta final.
 // Ademas atacan de vez en cuando (hay que responder con vatios).
-import { stepSpeed, type RiderConfig } from './physics';
+import { stepSpeed, draftFactor, type RiderConfig } from './physics';
 import { gradeAt } from './course';
 import { RIDERS, type RiderDef } from './riders';
 
@@ -98,7 +98,7 @@ export function stepBot(b: Bot, c: BotCtx): 'attack' | undefined {
   if (b.fxLeft > 0) b.fxLeft -= dt;
   const phys = b.fxLeft > 0 ? pw * b.fxMul : pw; // el objeto cambia la potencia que llega a la rueda, no la reserva
   b.power = phys;
-  b.v = stepSpeed(b.v, phys, g, { ...b.cfg, cda: b.cfg.cda * (1 - 0.38 * draft), crr: b.cfg.crr * c.crrMul }, dt, c.wind);
+  b.v = stepSpeed(b.v, phys, g, { ...b.cfg, cda: b.cfg.cda * (1 - 0.38 * draft * draftFactor(g)), crr: b.cfg.crr * c.crrMul }, dt, c.wind);
   b.d += b.v * dt;
   if (b.d >= finish) b.finishT = t - (b.d - finish) / Math.max(b.v, 1);
   return ev;

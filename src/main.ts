@@ -1,6 +1,6 @@
 import './style.css';
 import { World } from './world';
-import { stepSpeed, powerRequired, BIKE_KG } from './physics';
+import { stepSpeed, powerRequired, draftFactor, BIKE_KG } from './physics';
 import { loadProfile, saveProfile } from './profile';
 import { getRider } from './riders';
 import { Recorder } from './recorder';
@@ -332,7 +332,7 @@ function tick(now: number) {
     let best = 99; for (const b of bots) { const gap = b.d - distance; if (gap > 1.5 && gap < 14 && gap < best) best = gap; }
     if (best < 99) drafting = 1 - (best - 1.5) / 12.5;
   }
-  const cfg = { massKg: rider.massKg + BIKE_KG, cda: rider.cda * (1 - 0.38 * drafting), crr: rider.crr * crrMul };
+  const cfg = { massKg: rider.massKg + BIKE_KG, cda: rider.cda * (1 - 0.38 * drafting * draftFactor(smoothGrade)), crr: rider.crr * crrMul };
 
   let gearTarget: number | null = null;
   if (phase === 'running') {
@@ -410,7 +410,7 @@ function tick(now: number) {
   if (raceOn && phase !== 'done') {
     if (o.wind || online()) fx.push({ t: Math.abs(wind) < 0.4 ? 'VIENTO: NULO' : `VIENTO ${wind > 0 ? 'DE CARA' : 'DE COLA'} ${Math.abs(wind).toFixed(0)}M/S`, c: wind > 1.5 ? 'bad' : wind < -1.5 ? 'good' : undefined });
     if (rain) fx.push({ t: 'LLUVIA', c: 'bad' });
-    if (drafting > 0.05) fx.push({ t: `A RUEDA -${Math.round(38 * drafting)}%`, c: 'good' });
+    if (drafting * draftFactor(smoothGrade) > 0.05) fx.push({ t: `A RUEDA -${Math.round(38 * drafting * draftFactor(smoothGrade))}%`, c: 'good' });
   }
   if (turbo.extraLeft > 0) fx.push({ t: `VIENTO DE COLA ${Math.ceil(turbo.extraLeft)}S`, c: 'good' });
   if (ghost && phase !== 'done') { const gd = ghostAt(ghost, elapsed, course.length), s = Math.round((gd - distance) / Math.max(speed, 3)); fx.push({ t: `FANTASMA ${s > 0 ? '+' : s < 0 ? '-' : ''}${Math.abs(s)}S`, c: s > 0 ? 'bad' : 'good' }); }

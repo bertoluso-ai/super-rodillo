@@ -10,6 +10,8 @@ export interface RiderConfig {
 
 /** Peso de la bici y el equipo (kg): el PESO que escribe el usuario es solo el del ciclista. */
 export const BIKE_KG = 8;
+/** El rebufo vale menos cuanto mas se sube: a poca velocidad el aire pesa poco. 1 en llano/bajada, 0,5 al 4 %, 0,15 al 7 % o mas. */
+export const draftFactor = (grade: number) => (grade <= 0 ? 1 : Math.max(0.15, 1 - grade / 0.08));
 export const defaultRider: RiderConfig = { massKg: 80, cda: 0.32, crr: 0.004 };
 
 /** Avanza un paso dt (s). Devuelve la nueva velocidad (m/s). grade en fraccion (0.05 = 5 %). */
