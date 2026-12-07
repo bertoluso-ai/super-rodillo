@@ -191,8 +191,8 @@ function renderLevels() {
   });
 }
 function chipRow(label: string, opts: { t: string; on: boolean; f: () => void }[]) {
-  const row = document.createElement('div'); row.className = 'crow';
-  const l = document.createElement('i'); l.textContent = label; row.appendChild(l);
+  const row = document.createElement('div'); row.className = 'crow' + (label ? '' : ' full');
+  if (label) { const l = document.createElement('i'); l.textContent = label; row.appendChild(l); }
   opts.forEach((o) => { const b = document.createElement('button'); b.className = 'chip' + (o.on ? ' sel' : ''); b.textContent = o.t; b.onclick = () => { o.f(); saveApp(); renderRoutine(); renderInfo(); }; row.appendChild(b); });
   return row;
 }
@@ -251,7 +251,7 @@ function leaveRoom() { net.m?.close(); net.m = null; $('lobby').hidden = true; s
 function renderRoutine() {
   const box = $('routine'); box.replaceChildren();
   const mode = (m: typeof app.mode) => () => { app.mode = m; };
-  box.appendChild(chipRow('MODO', [{ t: 'LIBRE', on: app.mode === 'free', f: mode('free') }, { t: 'ENTRENO', on: app.mode === 'workout', f: mode('workout') }, { t: 'CARRERA', on: app.mode === 'race', f: mode('race') }, { t: 'COPA', on: app.mode === 'cup', f: mode('cup') }, { t: 'ONLINE', on: app.mode === 'online', f: mode('online') }]));
+  box.appendChild(chipRow('', [{ t: 'LIBRE', on: app.mode === 'free', f: mode('free') }, { t: 'ENTRENO', on: app.mode === 'workout', f: mode('workout') }, { t: 'CARRERA', on: app.mode === 'race', f: mode('race') }, { t: 'COPA', on: app.mode === 'cup', f: mode('cup') }, { t: 'ONLINE', on: app.mode === 'online', f: mode('online') }]));
   if (app.mode === 'online') renderOnlinePanel(box);
   if (app.mode === 'workout') {
     const zrow = chipRow('ZONA', (Object.keys(ZONES) as ZoneId[]).map((z) => ({ t: ZONES[z].short, on: app.zone === z, f: () => { app.zone = z; } }))); // el nivel va en la misma fila
