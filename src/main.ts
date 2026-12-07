@@ -138,7 +138,7 @@ function startRide(cdSec = 3) {
   }
   if (!workout && isFinite(len) && o.ghost && !online()) ghost = loadGhost(app.routeId);
   const defs = bots.map((b) => b.def); if (ghost) defs.push(getRider(rider.rider));
-  world.setBots(defs, ghost ? defs.length - 1 : -1); world.setItems(items); world.setRain(rain); $('rain').hidden = !rain;
+  world.setBots(defs, ghost ? defs.length - 1 : -1); world.setItems(items); world.setMarks([...checkpoints.map((c) => ({ d: c.d, label: c.label })), ...(isFinite(len) && !workout ? [{ d: raceOn ? raceLen : len, label: 'META', finish: true }] : [])]); world.setRain(rain); $('rain').hidden = !rain;
   if (raceOn) { phase = 'countdown'; cdLeft = cdSec; sfx('beep'); }
   $('summary').hidden = true; $('b-pause').textContent = 'PAUSA';
 }

@@ -113,8 +113,18 @@ def track(world, km, seed, n):
     rnd = random.Random(seed + 99); ph = [rnd.uniform(0, 6.28) for _ in range(5)]
     _, _, lat, lon, _ = WORLD[world]; mount = world == 4
     out = []; d = 0.0
+    # curvas marcadas (en los Alpes, herraduras): giros de 0,8-1,3 rad en 100-180 m, alternando sentido para no derivar
+    bends = []; pos = rnd.uniform(500, 1200); acc = 0.0
+    while pos < n * STEP:
+        amp = rnd.uniform(1.0, 1.7) if mount else rnd.uniform(0.7, 1.2); sg = (-1 if acc > 0 else 1) if abs(acc) > 0.9 else rnd.choice((-1, 1))
+        bends.append((pos, sg * amp, rnd.uniform(100, 180))); acc += sg * amp; pos += rnd.uniform(600, 1500) if mount else rnd.uniform(1200, 2800)
+    def bend(d):
+        t = 0.0
+        for p, a, L in bends:
+            x = min(1.0, max(0.0, (d - p) / L)); t += a * x * x * (3 - 2 * x)
+        return t
     for _ in range(n + 1):
-        th = 0.7 * math.sin(d / 900 + ph[2]) + (0.6 if mount else 0.2) * math.sin(d / (260 if mount else 340) + ph[3]) + 0.3 * math.sin(d / 2300 + ph[4])
+        th = bend(d) + 0.7 * math.sin(d / 900 + ph[2]) + (0.6 if mount else 0.2) * math.sin(d / (260 if mount else 340) + ph[3]) + 0.3 * math.sin(d / 2300 + ph[4])
         out.append((lat, lon)); lat += STEP * math.cos(th) / 111320; lon += STEP * math.sin(th) / (111320 * math.cos(math.radians(lat))); d += STEP
     return out
 

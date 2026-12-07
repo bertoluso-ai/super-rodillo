@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { elevation, lateral, altitude, getCourse } from './course';
+import { altitude, getCourse } from './course';
+import { Scenery, townAt, vy, vx, type Mark } from './scenery';
 import { THEMES, themeFor, type Theme, type TreeKind } from './themes';
 import { riderSprite, SPRITE_W, SPRITE_H } from './sprites';
 import type { RiderDef } from './riders';
@@ -62,6 +63,7 @@ export class World {
   private scl = new THREE.Vector3();
   private noRot = new THREE.Quaternion();
   private m4 = new THREE.Matrix4();
+  private scenery: Scenery;
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
@@ -79,7 +81,7 @@ export class World {
     this.scene.add(this.ground, this.road, this.dashes, this.curbL, this.curbR);
     this.buildRiderSprite();
     this.scene.add(this.rider);
-    this.addScenery();
+    this.addScenery(); this.scenery = new Scenery(this.scene);
     this.setTheme(THEMES.default);
     this.renderer.setSize(W, H, false);
     this.camera.aspect = W / H; this.camera.updateProjectionMatrix();
@@ -124,6 +126,8 @@ export class World {
     }
     this.itemMeshes = items.map(() => { const m = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.9), this.itemMat!); m.visible = false; this.scene.add(m); return m; });
   }
+  /** Pancartas de metas volantes y de meta. */
+  setMarks(marks: Mark[]) { this.scenery.setMarks(marks); }
   /** Lluvia: cielo y niebla grises y menos luz. */
   setRain(on: boolean) { this.rain = on; this.setTheme(this.theme); }
   /** Turbo: el campo de vision se abre para dar sensacion de velocidad. */
@@ -158,7 +162,7 @@ export class World {
     const { lift, half, offset, curb } = m.userData as { lift: number; half: number; offset: number; curb: boolean };
     for (let i = 0; i < this.n; i++) {
       const d = d0 + i * SEG;
-      const x = lateral(d), y = elevation(d), z = -d;
+      const x = vx(d), y = vy(d), z = -d;
       const h = dashed && Math.floor(d / SEG) % 2 ? 0 : half; // rayas discontinuas
       pos.setXYZ(i * 2, x + offset - h, y + lift, z);
       pos.setXYZ(i * 2 + 1, x + offset + h, y + lift, z);
@@ -238,7 +242,7 @@ export class World {
     this.fillStrip(this.dashes, d0, true); this.fillStrip(this.curbL, d0); this.fillStrip(this.curbR, d0);
     const dashPos = this.dashes.geometry.getAttribute('position') as THREE.BufferAttribute;
     for (let i = 0; i < this.n; i++) { // linea central fina
-      const d = d0 + i * SEG, x = lateral(d);
+      const d = d0 + i * SEG, x = vx(d);
       dashPos.setX(i * 2, x - 0.06); dashPos.setX(i * 2 + 1, x + 0.06);
     }
     dashPos.needsUpdate = true;
@@ -247,8 +251,8 @@ export class World {
     const th = this.theme, tr = th.trees, base = Math.floor((distance - BEHIND) / 5) * 5;
     for (let i = 0; i < TREES; i++) {
       const d = base + i * 5 + (i % 7) * 0.3, side = i % 2 ? 1 : -1, off = 6 + ((i * 37) % 17);
-      const hide = altitude(d) > tr.treeLine || ((i * 7919) % 100) / 100 >= tr.density;
-      this.pos.set(lateral(d) + side * off, elevation(d), -d); this.scl.setScalar(hide ? 0 : tr.size * (0.85 + ((i * 13) % 5) * 0.08));
+      const hide = townAt(d) || altitude(d) > tr.treeLine || ((i * 7919) % 100) / 100 >= tr.density;
+      this.pos.set(vx(d) + side * off, vy(d), -d); this.scl.setScalar(hide ? 0 : tr.size * (0.85 + ((i * 13) % 5) * 0.08));
       this.m4.compose(this.pos, this.noRot, this.scl);
       this.trunks.setMatrixAt(i, this.m4); this.crowns.setMatrixAt(i, this.m4);
     }
@@ -258,8 +262,8 @@ export class World {
     for (let i = 0; i < ROCKS; i++) {
       const d = rbase + i * 11 + (i % 5), side = (i * 31) % 2 ? 1 : -1, off = 4 + ((i * 53) % 28);
       const density = Math.max(th.rocks, clamp01((altitude(d) - th.rockLine) / 300));
-      const hide = ((i * 104729) % 100) / 100 >= density;
-      this.pos.set(lateral(d) + side * off, elevation(d), -d); this.scl.setScalar(hide ? 0 : 0.6 + ((i * 17) % 9) * 0.2);
+      const hide = townAt(d) || ((i * 104729) % 100) / 100 >= density;
+      this.pos.set(vx(d) + side * off, vy(d), -d); this.scl.setScalar(hide ? 0 : 0.6 + ((i * 17) % 9) * 0.2);
       this.m4.compose(this.pos, this.noRot, this.scl); this.rocks.setMatrixAt(i, this.m4);
     }
     this.rocks.instanceMatrix.needsUpdate = true;
@@ -267,7 +271,7 @@ export class World {
       const mbase = Math.floor((distance + 200) / 40) * 40;
       for (let i = 0; i < MOUNTS; i++) {
         const d = mbase + i * 40, side = (i * 7) % 2 ? 1 : -1, s = th.mountains.scale * (0.7 + ((i * 17) % 10) / 12);
-        this.pos.set(lateral(d) + side * (200 + 160 * s + ((i * 131) % 500)), elevation(d) - 10, -d - 350); this.scl.setScalar(s);
+        this.pos.set(vx(d) + side * (200 + 160 * s + ((i * 131) % 500)), vy(d) - 10, -d - 350); this.scl.setScalar(s);
         this.m4.compose(this.pos, this.noRot, this.scl); this.mtBody.setMatrixAt(i, this.m4); this.mtCap.setMatrixAt(i, this.m4);
       }
       this.mtBody.instanceMatrix.needsUpdate = this.mtCap.instanceMatrix.needsUpdate = true;
@@ -275,33 +279,34 @@ export class World {
     const cbase = Math.floor((distance - 200) / 150) * 150; // nubes cada 150 m, a ambos lados y altas
     for (let i = 0; i < CLOUDS; i++) {
       const d = cbase + i * 150 + (i * 53) % 90;
-      this.m4.makeTranslation(lateral(d) + ((i * 97) % 260) - 130, elevation(d) + 90 + (i % 3) * 25, -d);
+      this.m4.makeTranslation(vx(d) + ((i * 97) % 260) - 130, vy(d) + 90 + (i % 3) * 25, -d);
       this.clouds.setMatrixAt(i, this.m4);
     }
     this.clouds.instanceMatrix.needsUpdate = true;
 
+    this.scenery.update(distance, time);
     const ahead = distance + 1.2;
-    const x = lateral(distance), y = elevation(distance), x2 = lateral(ahead), y2 = elevation(ahead);
+    const x = vx(distance), y = vy(distance), x2 = vx(ahead), y2 = vy(ahead);
     this.rider.position.set(x, y, -distance);
     this.rider.rotation.set(0, Math.atan2(-(x2 - x), 1.2), 0, 'YXZ');
     this.rider.rotateX(Math.atan2(y2 - y, 1.2));
     // sprite: fase de pedaleo e inclinacion segun la curvatura de la carretera
-    const curv = lateral(distance + 8) - 2 * lateral(distance) + lateral(distance - 8);
+    const curv = vx(distance + 8) - 2 * vx(distance) + vx(distance - 8);
     this.lean += ((Math.abs(curv) < 0.45 ? 0 : Math.sign(curv)) - this.lean) * 0.15;
     this.showFrame(Math.round(this.lean), Math.floor((((crankAngle / (Math.PI * 2)) % 1) + 1) % 1 * 4) % 4);
     this.botNodes.forEach((n, i) => {
       const b = bots[i]; const vis = !!b && b.d > distance - cameraDist - 2 && b.d < distance + AHEAD - 20; n.group.visible = vis; if (!vis) return;
-      const bx = lateral(b.d) + b.lane, by = elevation(b.d); n.group.position.set(bx, by, -b.d);
+      const bx = vx(b.d) + b.lane, by = vy(b.d); n.group.position.set(bx, by, -b.d);
       const t = n.frames[Math.floor((((b.crank / (Math.PI * 2)) % 1) + 1) % 1 * 4) % 4]; const m = n.sprite.material as THREE.SpriteMaterial;
       if (m.map !== t) { m.map = t; m.needsUpdate = true; }
     });
     this.itemMeshes.forEach((m, i) => {
       const it = items[i]; const vis = !!it && !it.taken && it.d > distance - 4 && it.d < distance + AHEAD - 40; m.visible = vis; if (!vis) return;
-      m.position.set(lateral(it.d) + it.lane, elevation(it.d) + 1.1 + Math.sin(time * 3 + i) * 0.12, -it.d); m.rotation.y = time * 1.6;
+      m.position.set(vx(it.d) + it.lane, vy(it.d) + 1.1 + Math.sin(time * 3 + i) * 0.12, -it.d); m.rotation.y = time * 1.6;
     });
     if (Math.abs(this.camera.fov - this.fovTarget) > 0.1) { this.camera.fov += (this.fovTarget - this.camera.fov) * 0.12; this.camera.updateProjectionMatrix(); }
-    const back = distance - cameraDist, cx = lateral(back);
-    this.camera.position.set(cx + 0.4, elevation(back) + 2.5, -back);
+    const back = distance - cameraDist, cx = vx(back);
+    this.camera.position.set(cx + 0.4, vy(back) + 2.5, -back);
     this.camera.lookAt(x, y + 1.15, -(distance + 10));
     this.renderer.render(this.scene, this.camera);
   }
