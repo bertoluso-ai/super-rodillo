@@ -82,6 +82,7 @@ function buildItems(): TItem[] {
     { lab: 'MANDO ZWIFT', grp: 'c', st: () => H.clickStatus(), run: conn(() => H.connectClick()) },
     { lab: 'RESPUESTA', half: true, grp: 's', gap: true, st: () => ({ text: RESPONSES[app.response].label, ok: true }), run: () => { app.response = RESPONSE_ORDER[(RESPONSE_ORDER.indexOf(app.response) + 1) % RESPONSE_ORDER.length]; saveApp(); $('tmsg').textContent = `RESPUESTA ${RESPONSES[app.response].label}: ${RESPONSES[app.response].desc}`.toUpperCase(); renderTitle(); } },
     { lab: 'MUSICA', half: true, grp: 's', gap: true, st: () => ({ text: getSong() < 0 ? 'NO' : MENU_SONGS[getSong()].name, ok: getSong() >= 0 }), run: () => { const n = getSong() + 1; setSong(n >= MENU_SONGS.length ? -1 : n); renderTitle(); } },
+    { lab: 'MARCHAS', half: true, grp: 's', st: () => ({ text: app.gears === 'virt' ? 'VIRTUALES' : 'FISICAS', ok: true }), run: () => { app.gears = app.gears === 'virt' ? 'phys' : 'virt'; saveApp(); $('tmsg').textContent = (app.gears === 'virt' ? 'VIRTUALES: CAMBIAS DE MARCHA CON EL TECLADO (+ / -) O EL ZWIFT CLICK. LA MARCHA FISICA DEL RODILLO SE IGNORA' : 'FISICAS: CAMBIAS DE PINON Y PLATO EN TU RODILLO (SI TIENES CLICK CONECTADO, SE USAN LAS VIRTUALES)'); renderTitle(); } },
     { lab: 'LAB RODILLO', half: true, grp: 's', run: () => { if (H.trainerReady()) H.startLab(); else $('tmsg').textContent = noTrainerMsg(); } },
     { lab: 'MI ZONA', half: true, grp: 'n', run: () => showScreen('zone') },
     { lab: 'CLASIFICACION', half: true, grp: 'n', run: () => showScreen('rank') },

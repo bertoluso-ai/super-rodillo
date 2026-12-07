@@ -113,6 +113,7 @@ function currentWorkout(): Workout | null {
 }
 const online = () => app.mode === 'online';
 function startRide(cdSec = 3) {
+  virtGears = false;
   exportGeo = geoAt(getCourse()); workout = currentWorkout(); resetSession(); screen = 'ride'; showScreen('ride'); music('race'); void keepAwake(true);
   const o = app.opts, len = getCourse().length;
   raceOn = isRace() || online(); finalRank = 0; bots = []; raceLen = 0; checkpoints = []; items = []; windFn = () => 0; rain = false; ghost = null; hideRace(); updateFx([]);
@@ -391,7 +392,7 @@ function tick(now: number) {
   if (simGear) {
     const m = rider.massKg + BIKE_KG, th = Math.atan(smoothGrade), va = speed + wind;
     const fWheel = cfg.massKg * G * Math.sin(th) + cfg.crr * cfg.massKg * G * Math.cos(th) + 0.5 * (cfg.rho ?? 1.225) * cfg.cda * va * Math.abs(va);
-    const virt = !!click || virtGears; // con Click/teclado: marchas virtuales (la fisica se compensa); sin ellos: manda tu marcha fisica
+    const virt = !!click || virtGears || app.gears === 'virt'; // con Click/teclado: marchas virtuales (la fisica se compensa); sin ellos: manda tu marcha fisica
     const vt = virt || trainerV < 1 ? (cadence / 60) * rPhys * 2.1 : trainerV, ft = fWheel * (virt ? drive.ratio / rPhys : 1) * simScale;
     const x = (ft - 0.004 * m * G - 0.2 * vt * vt) / (m * G), raw = Math.tan(Math.asin(Math.max(-0.3, Math.min(0.45, x))));
     const tc = RESPONSES[app.response].gradeTc; simSmooth += (raw - simSmooth) * (tc > 0 ? Math.min(1, dt / tc) : 1); gEff = simSmooth;
@@ -440,7 +441,7 @@ function tick(now: number) {
   let target: number | null = simOn ? null : phase === 'running' ? erg : phase === 'ready' || phase === 'countdown' ? 20 : null;
   trainer.setTargetPower(target);
   if (target === null) { if (simOn) trainer.setSim?.(phase === 'running' ? gEff : 0); else trainer.setGrade(smoothGrade); }
-  $('h-gearbox').classList.toggle('off', trainer.controllable && !workout && !click && !virtGears); // marchas fisicas: el indicador virtual no se usa
+  $('h-gearbox').classList.toggle('off', trainer.controllable && !workout && !click && !virtGears && app.gears !== 'virt'); // marchas fisicas: el indicador virtual no se usa
   if (phase === 'running') autosave(now);
   if (phase === 'running' && now - lastTel >= 250) {
     lastTel = now;
@@ -476,7 +477,7 @@ function tick(now: number) {
   if (turbo.extraLeft > 0) fx.push({ t: `VIENTO DE COLA ${Math.ceil(turbo.extraLeft)}S`, c: 'good' });
   if (ghost && phase !== 'done') { const gd = ghostAt(ghost, elapsed, course.length), s = Math.round((gd - distance) / Math.max(speed, 3)); fx.push({ t: `FANTASMA ${s > 0 ? '+' : s < 0 ? '-' : ''}${Math.abs(s)}S`, c: s > 0 ? 'bad' : 'good' }); }
   if (app.routeId === 'lab.gpx' && phase !== 'done') {
-    fx.push({ t: 'LAB · SIMULACION', c: 'on' }); fx.push({ t: `ESCALA ${simScale.toFixed(2)} ( [ ] ) · RODILLO ${rPhys.toFixed(2)} · ${click || virtGears ? 'MARCHAS VIRTUALES' : 'MARCHAS FISICAS'}` });
+    fx.push({ t: 'LAB · SIMULACION', c: 'on' }); fx.push({ t: `ESCALA ${simScale.toFixed(2)} ( [ ] ) · RODILLO ${rPhys.toFixed(2)} · ${click || virtGears || app.gears === 'virt' ? 'MARCHAS VIRTUALES' : 'MARCHAS FISICAS'}` });
     fx.push({ t: `PEDAL ${Math.round(power)} W · TEORICO ${Math.round(powerRequired(speed, smoothGrade, cfg, wind))} W` });
   }
   updateFx(screen === 'ride' ? fx : []);
