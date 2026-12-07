@@ -104,7 +104,7 @@ function resetSession() {
   recorder.clear(); resetHud();
   speed = distance = elapsed = wTime = gain = energyJ = 0; smoothCad = 0; phase = 'ready';
   trainer.setTargetPower(null); turbo.reset(); world.setBoost(false); raffle = null; myFx.id = null; myFx.left = 0; updateRoulette(null); updateItemFx(null, 0);
-  cdLeft = 0; drafting = 0; isRecord = false; ghostRec = [0]; effSpeed = 0; bigText('');
+  shots.length = 0; halfShot = false; pendingShot = false; cdLeft = 0; drafting = 0; isRecord = false; ghostRec = [0]; effSpeed = 0; bigText('');
 }
 function currentWorkout(): Workout | null {
   if (app.mode !== 'workout') return null;
@@ -167,7 +167,7 @@ function standings(): Row[] {
 }
 function finish(title: string) {
   if (phase === 'done') return;
-  phase = 'done'; trainer.setTargetPower(null);
+  phase = 'done'; trainer.setTargetPower(null); pendingShot = true;
   if (online() && net.m && distance >= raceLen - 5) net.m.fin(elapsed);
   const s = recorder.stats(), cad = recorder.samples.length ? recorder.samples.reduce((a, x) => a + x.cadenceRpm, 0) / recorder.samples.length : 0;
   const hrs = recorder.samples.map((x) => x.hr).filter((v) => v > 0);
@@ -176,6 +176,7 @@ function finish(title: string) {
   $('sm-grid').innerHTML = cell(fmtTime(s.seconds), 'Tiempo') + cell((s.distanceM / 1000).toFixed(1) + ' km', 'Distancia') + cell(Math.round(gain) + ' m', 'Desnivel +') +
     cell(Math.round(s.avgPower) + ' W', 'Potencia media') + cell(s.maxPower + ' W', 'Potencia máx.') + cell(Math.round(energyJ / 1000) + ' kJ', 'Trabajo') +
     cell(Math.round(cad) + ' rpm', 'Cadencia media') + (hrs.length ? cell(Math.round(hrs.reduce((a, x) => a + x, 0) / hrs.length) + ' bpm', 'Pulso medio') + cell(Math.max(...hrs) + ' bpm', 'Pulso máx.') : '') + cell((s.avgPower / rider.massKg).toFixed(2), 'W/kg medio') + cell(s.seconds > 1 ? ((s.distanceM / s.seconds) * 3.6).toFixed(1) + ' km/h' : '—', 'Vel. media');
+  ($('sm-fotos') as HTMLButtonElement).disabled = !shots.length;
   ($('sm-export') as HTMLButtonElement).disabled = ($('sm-tcx') as HTMLButtonElement).disabled = !recorder.samples.length;
   const rk = $('sm-rank'), pod = $('podium') as HTMLCanvasElement, next = $('sm-next') as HTMLButtonElement;
   rk.hidden = !raceOn; pod.hidden = !raceOn; next.hidden = true; let cupWonKm: number | null = null;
@@ -237,6 +238,23 @@ function drawPodium(cv: HTMLCanvasElement, defs: { id: string }[]) {
   }
 }
 const exportLast = () => recorder.downloadFit(exportGeo, gain); // FIT: ciclismo virtual con mapa, el que Strava reconoce como Virtual Ride
+// ---- fotos de la rodada: para subirlas a mano a la actividad de Strava (el FIT no admite imagenes) ----
+const shots: Blob[] = []; let pendingShot = false, halfShot = false;
+function snap() {
+  const src = $('c') as HTMLCanvasElement, out = document.createElement('canvas'); out.width = 960; out.height = 720; const g = out.getContext('2d')!;
+  g.imageSmoothingEnabled = false; g.drawImage(src, 0, 0, 960, 720);
+  g.fillStyle = 'rgba(16,16,24,.85)'; g.fillRect(0, 648, 960, 72); g.fillStyle = '#f2d21b'; g.font = '22px "Press Start 2P", monospace'; g.textBaseline = 'middle';
+  g.fillText('SUPER RODILLO', 20, 684); g.fillStyle = '#fff'; g.textAlign = 'right';
+  g.fillText(`${(distance / 1000).toFixed(1)} KM · ${fmtTime(elapsed)} · ${Math.round(recorder.stats().avgPower)} W MEDIA`, 940, 684);
+  out.toBlob((b) => { if (b && shots.length < 4) { shots.push(b); ($('sm-fotos') as HTMLButtonElement).disabled = false; } }, 'image/png');
+}
+function downloadShots() {
+  const pod = $('podium') as HTMLCanvasElement, list = [...shots];
+  const add = (b: Blob | null) => { if (b) list.push(b); };
+  const save = () => list.forEach((b, i) => setTimeout(() => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `super-rodillo-${i + 1}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }, i * 350));
+  if (!pod.hidden) { const o = document.createElement('canvas'); o.width = 960; o.height = 432; const g = o.getContext('2d')!; g.imageSmoothingEnabled = false; g.fillStyle = '#101018'; g.fillRect(0, 0, 960, 432); g.drawImage(pod, 0, 0, 960, 432); o.toBlob((b) => { add(b); save(); }, 'image/png'); } else save();
+}
+$('sm-fotos').addEventListener('click', downloadShots);
 const exportTcx = () => recorder.download(workout?.name ?? 'Rodada libre', exportGeo);
 
 $('b-pause').addEventListener('click', togglePause);
@@ -399,6 +417,8 @@ function tick(now: number) {
   const view = bots.map((b) => ({ d: b.d, lane: b.lane, crank: b.phase2 }));
   if (ghost) view.push({ d: ghostAt(ghost, elapsed, course.length), lane: 0.9, crank: crank });
   world.update(distance, crank, 6.5, view, items, now / 1000);
+  if (screen === 'ride' && phase === 'running' && !halfShot && !workout && isFinite(course.length) && distance > (raceOn ? raceLen : course.length) * 0.5) { halfShot = true; pendingShot = true; }
+  if (pendingShot) { pendingShot = false; snap(); }
 }
 
 // ---------------- arranque ----------------
