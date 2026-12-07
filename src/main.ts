@@ -113,7 +113,7 @@ function currentWorkout(): Workout | null {
 }
 const online = () => app.mode === 'online';
 function startRide(cdSec = 3) {
-  virtGears = false;
+  virtGears = false; drive.reset();
   exportGeo = geoAt(getCourse()); workout = currentWorkout(); resetSession(); screen = 'ride'; showScreen('ride'); music('race'); void keepAwake(true);
   const o = app.opts, len = getCourse().length;
   raceOn = isRace() || online(); finalRank = 0; bots = []; raceLen = 0; checkpoints = []; items = []; windFn = () => 0; rain = false; ghost = null; hideRace(); updateFx([]);
@@ -444,6 +444,7 @@ function tick(now: number) {
   let target: number | null = simOn ? null : phase === 'running' ? erg : phase === 'ready' || phase === 'countdown' ? 20 : null;
   trainer.setTargetPower(target);
   if (target === null) { if (simOn) trainer.setSim?.(phase === 'running' ? gEff : 0); else trainer.setGrade(smoothGrade); }
+  document.querySelector('#h-gearbox .keys')?.classList.toggle('off', !!click); // con Click no hace falta la pista del teclado
   $('h-gearbox').classList.toggle('off', trainer.controllable && !workout && !click && !virtGears && app.gears !== 'virt'); // marchas fisicas: el indicador virtual no se usa
   if (phase === 'running') autosave(now);
   if (phase === 'running' && now - lastTel >= 250) {

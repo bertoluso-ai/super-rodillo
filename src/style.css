@@ -151,7 +151,7 @@ small { font-size: .6rem; }
 
 /* botones del resumen alineados: columnas de igual anchura */
 #summary .sm-btns { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: .4rem; justify-content: stretch; } #summary .sm-btns button { min-width: 0; text-align: center; white-space: nowrap; padding-left: .2rem; padding-right: .2rem; }
-#h-gearbox { position: absolute; right: .5rem; top: 9rem; width: 9.5rem; padding: .3rem .4rem; display: flex; flex-direction: column; align-items: center; gap: .2rem; } #h-gearbox b { font-size: 1rem; font-weight: normal; } #h-gearbox small { font-size: .45rem; color: #bbb; } #h-gearbox.off { display: none; }
+#h-gearbox { position: absolute; right: .5rem; top: 9rem; width: 9.5rem; padding: .3rem .4rem; display: flex; flex-direction: column; align-items: center; gap: .2rem; } #h-gearbox b { font-size: 1rem; font-weight: normal; } #h-gearbox small { font-size: .45rem; color: #bbb; } #h-gearbox.off, #h-gearbox .keys.off { display: none; }
 /* columna izquierda apilada: nada se solapa aunque cambie la altura */
 #lcol { position: absolute; left: .5rem; top: .5rem; width: 9.5rem; display: flex; flex-direction: column; gap: .5rem; }
 #lcol > #h-left, #lcol > #turbo, #lcol > #h-wlist, #lcol > #h-race { position: static; width: auto; box-sizing: border-box; }

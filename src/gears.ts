@@ -25,7 +25,10 @@ export function buildGears(): Gear[] {
 export class Drivetrain {
   readonly gears = buildGears();
   readonly count = this.gears.length;
-  gear = Math.min(this.count, 6); // 1..count
+  gear = this.mid(); // 1..count; se empieza siempre en un desarrollo medio (~52x26)
+  /** Marcha mas cercana a 52x26 (relacion 2,0). */
+  mid() { let b = 1; this.gears.forEach((x, i) => { if (Math.abs(x.ratio - 2) < Math.abs(this.gears[b - 1].ratio - 2)) b = i + 1; }); return b; }
+  reset() { this.gear = this.mid(); }
   private get g() { return this.gears[this.gear - 1]; }
   get ratio() { return this.g.ratio; }
   get label() { return `${this.g.chainring}×${this.g.cog}`; }
