@@ -2,5 +2,7 @@
   // Cloudflare Workers (assets estaticos): publica la carpeta dist generada por `npm run build`
   "name": "super-rodillo",
   "compatibility_date": "2026-12-01",
-  "assets": { "directory": "./dist" }
+  "main": "worker/index.ts",
+  // el servidor solo atiende /api/*; el resto lo sirve como web estatica
+  "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": ["/api/*"] }
 }

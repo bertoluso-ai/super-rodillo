@@ -8,6 +8,7 @@ import { catalog, applyRoute, setCustomGpx, routeProfile } from './routes';
 import { fmtTime } from './hud';
 import { RESPONSES, RESPONSE_ORDER } from './response';
 import { ACHIEVEMENTS, loadZone, totals } from './zone';
+import { identity, register, fetchTop } from './online';
 import { MENU_SONGS, getSong, setSong } from './audio';
 import { pickBotIds } from './bots';
 import { loadGhost, cupRoute, loadCups, newCup, getCup, deleteCup, cupDone, cupTable, CUP_WORLDS, type Cup } from './race';
@@ -26,16 +27,32 @@ const WORLDS = [
   { n: 1, name: 'PRADERA', color: '#3fa84a' }, { n: 2, name: 'OTOÑO', color: '#d8742a' },
   { n: 3, name: 'SOL', color: '#c9a63a' }, { n: 4, name: 'ALPES', color: '#5a8ee0' },
 ];
-let H: MenuHooks, routeInfo = '', tIndex = 0, screen: 'title' | 'select' | 'zone' = 'title';
+let H: MenuHooks, routeInfo = '', tIndex = 0, screen: 'title' | 'select' | 'zone' | 'rank' = 'title';
 export const noTrainerMsg = () => navigator.bluetooth ? 'CONECTA TU RODILLO PARA JUGAR' : 'ESTE NAVEGADOR NO TIENE BLUETOOTH. USA CHROME O EDGE';
 const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
 
-export function showScreen(name: 'title' | 'select' | 'zone' | 'ride') {
+export function showScreen(name: 'title' | 'select' | 'zone' | 'rank' | 'ride') {
   document.body.className = name; if (name !== 'ride') screen = name;
-  if (name === 'title') renderTitle(); if (name === 'select') renderSelect(); if (name === 'zone') renderZone();
+  if (name === 'title') renderTitle(); if (name === 'select') renderSelect(); if (name === 'zone') renderZone(); if (name === 'rank') renderRank();
 }
 
 // =================== TITULO ===================
+let titleBg: HTMLCanvasElement | null = null;
+/** Tres ciclistas cruzan la portada de izquierda a derecha, por debajo del menu, cada uno a su ritmo. */
+function startTitleAnim() {
+  const c = $('title-bg') as HTMLCanvasElement, g = c.getContext('2d')!; g.imageSmoothingEnabled = false;
+  const crew = [{ id: 'coppi', v: 34, x0: 40 }, { id: 'merckx', v: 42, x0: 200 }, { id: 'pogacar', v: 38, x0: 330 }];
+  const frames = new Map<string, HTMLCanvasElement[]>();
+  const sprite = (id: string, f: number) => { let a = frames.get(id); if (!a) { a = [0, 1, 2, 3].map((k) => riderSprite(getRider(id), k, 0)); frames.set(id, a); } return a[f]; };
+  const loop = (now: number) => {
+    requestAnimationFrame(loop);
+    if (document.body.className !== 'title' || !titleBg) return;
+    g.drawImage(titleBg, 0, 0);
+    const span = 320 + 64;
+    crew.forEach((r) => { const x = ((r.x0 + (now / 1000) * r.v) % span) - 32; g.drawImage(sprite(r.id, Math.floor(now / (110 - r.v)) % 4), Math.round(x), 195); });
+  };
+  requestAnimationFrame(loop);
+}
 function drawTitleBg() {
   const c = $('title-bg') as HTMLCanvasElement, g = c.getContext('2d')!;
   g.imageSmoothingEnabled = false;
@@ -45,7 +62,7 @@ function drawTitleBg() {
   g.fillStyle = '#b4f080'; g.fillRect(0, 168, 320, 72); g.fillStyle = '#101018'; g.fillRect(0, 168, 320, 1);
   g.fillStyle = '#6cb840'; for (let i = 0; i < 36; i++) { const x = (i * 97) % 316, y = 176 + ((i * 53) % 60); g.fillRect(x, y, 1, 2); g.fillRect(x + 2, y + 1, 1, 1); g.fillRect(x - 2, y + 1, 1, 1); }
   g.strokeStyle = '#101018'; for (const [x, y] of [[30, 112], [250, 100], [292, 90]]) { g.beginPath(); g.ellipse(x, y, 7, 3, 0, 0, 7); g.stroke(); }
-  for (const [id, x] of [['coppi', 60], ['merckx', 144], ['pogacar', 228]] as const) g.drawImage(riderSprite(getRider(id), 1, 0), x, 172);
+  titleBg = document.createElement('canvas'); titleBg.width = 320; titleBg.height = 240; titleBg.getContext('2d')!.drawImage(c, 0, 0); // fondo fijo; los ciclistas se animan encima
   for (const [id, cv] of [['merckx', 'logo-l'], ['pogacar', 'logo-r']] as const) { const t = $(cv) as HTMLCanvasElement, tg = t.getContext('2d')!; tg.clearRect(0, 0, 32, 32); tg.drawImage(riderPortrait(getRider(id)), 0, 0); }
 }
 
@@ -64,6 +81,7 @@ function buildItems(): TItem[] {
     { lab: 'RESPUESTA', st: () => ({ text: RESPONSES[app.response].label, ok: true }), run: () => { app.response = RESPONSE_ORDER[(RESPONSE_ORDER.indexOf(app.response) + 1) % RESPONSE_ORDER.length]; saveApp(); $('tmsg').textContent = `RESPUESTA ${RESPONSES[app.response].label}: ${RESPONSES[app.response].desc}`.toUpperCase(); renderTitle(); } },
     { lab: 'MUSICA', st: () => ({ text: getSong() < 0 ? 'NO' : MENU_SONGS[getSong()].name, ok: getSong() >= 0 }), run: () => { const n = getSong() + 1; setSong(n >= MENU_SONGS.length ? -1 : n); renderTitle(); } },
     { lab: 'MI ZONA', run: () => showScreen('zone') },
+    { lab: 'CLASIFICACION', run: () => showScreen('rank') },
     { lab: 'SIGUIENTE', go: true, run: () => { if (H.trainerReady()) showScreen('select'); else $('tmsg').textContent = noTrainerMsg(); } },
   ];
 }
@@ -91,7 +109,40 @@ function renderZone() {
     `<div class="zm">${[20, 30, 40, 50].map((k) => mk('linear-gradient(90deg,#e03030,#f08020,#f2d21b,#3fb84a,#3fa0e8,#8a4ad8)', `${k}K`, z.rainbows[k] ?? 0)).join('')}</div>`;
   const got = ACHIEVEMENTS.filter((a) => z.ach[a.id]).length; $('z-achn').textContent = `${got}/${ACHIEVEMENTS.length}`;
   $('z-ach').innerHTML = ACHIEVEMENTS.map((a) => `<div class="ach${z.ach[a.id] ? ' got' : ''}"><i style="background:${a.color}">${a.mark}</i><span><b>${a.name}</b><small>${a.desc}</small></span></div>`).join('');
+  renderAlias();
   $('z-list').innerHTML = z.rides.length ? '<div class="zr head"><span>FECHA</span><span>RUTA</span><span>TIEMPO</span><span>W/KG</span><span>PUESTO</span></div>' + z.rides.slice(0, 5).map((r) => `<div class="zr"><span>${DATE(r.ts)}</span><span>${r.routeName}</span><span>${fmtTime(r.seconds)}</span><span>${r.wkg.toFixed(1)}</span><span>${r.rank ? `${r.rank}/${r.of}` : r.done ? 'OK' : '-'}</span></div>`).join('') : '<div class="zr none">AUN NO HAS HECHO NINGUNA RODADA</div>';
+}
+
+function renderAlias() {
+  const box = $('z-alias'), id = identity(); box.replaceChildren();
+  if (id) { box.innerHTML = `<span>TU ALIAS: <b>${id.alias}</b></span><span class="st">TUS MARCAS DE LAS RUTAS DE 20 A 50 KM SALEN EN LA CLASIFICACION</span>`; return; }
+  const inp = document.createElement('input'); inp.maxLength = 12; inp.placeholder = 'ALIAS'; inp.autocomplete = 'off';
+  const b = document.createElement('button'); b.className = 'chip sel'; b.textContent = 'REGISTRAR';
+  const st = document.createElement('span'); st.className = 'st'; st.textContent = '3-12 LETRAS O NUMEROS. ES PUBLICO EN LA CLASIFICACION.';
+  const go = async () => { st.textContent = 'REGISTRANDO…'; try { await register(inp.value); renderAlias(); } catch (e) { st.textContent = (e as Error).message; } };
+  b.onclick = go; inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); void go(); } });
+  box.append(inp, b, st);
+}
+
+// =================== CLASIFICACION ONLINE ===================
+const RK_WORLDS = ['pradera', 'otono', 'sol', 'alpes'], RK_NAMES = ['PRADERA', 'OTOÑO', 'SOL', 'ALPES'];
+const rk = { w: 0, km: 20, by: 'time' as 'time' | 'wkg' }; let rkToken = 0;
+function renderRank() {
+  const sel = $('rk-sel'); sel.replaceChildren();
+  const row = (label: string, opts: { t: string; on: boolean; f: () => void }[]) => {
+    const r = document.createElement('div'); r.className = 'crow'; const l = document.createElement('i'); l.textContent = label; r.appendChild(l);
+    opts.forEach((o) => { const b = document.createElement('button'); b.className = 'chip' + (o.on ? ' sel' : ''); b.textContent = o.t; b.onclick = () => { o.f(); renderRank(); }; r.appendChild(b); }); sel.appendChild(r);
+  };
+  row('MUNDO', RK_NAMES.map((n, i) => ({ t: n, on: rk.w === i, f: () => { rk.w = i; } })));
+  row('KM', [20, 30, 40, 50].map((k) => ({ t: `${k} KM`, on: rk.km === k, f: () => { rk.km = k; } })));
+  row('ORDEN', [{ t: 'TIEMPO', on: rk.by === 'time', f: () => { rk.by = 'time'; } }, { t: 'W/KG', on: rk.by === 'wkg', f: () => { rk.by = 'wkg'; } }]);
+  const me = identity(); $('rk-msg').textContent = me ? `TU ALIAS: ${me.alias}` : 'PON UN ALIAS EN MI ZONA PARA SALIR EN LA CLASIFICACION';
+  const list = $('rk-list'), token = ++rkToken; list.innerHTML = '<div class="rkr none">CARGANDO…</div>';
+  fetchTop(`gen-${RK_WORLDS[rk.w]}-${rk.km}.gpx`, rk.by).then((r) => {
+    if (token !== rkToken) return;
+    const head = `<div class="rkr head"><span>#</span><span>ALIAS</span><span>${rk.by === 'time' ? 'TIEMPO' : 'W/KG'}</span><span>${rk.by === 'time' ? 'W/KG' : 'TIEMPO'}</span></div>`;
+    list.innerHTML = r.rows.length ? head + r.rows.slice(0, 15).map((x, i) => { const t = fmtTime(x.seconds), w = x.wkg.toFixed(2); return `<div class="rkr${me && x.alias === me.alias ? ' me' : ''}"><span>${i + 1}</span><span>${x.alias}</span><span>${rk.by === 'time' ? t : w}</span><span>${rk.by === 'time' ? w : t}</span></div>`; }).join('') : '<div class="rkr none">NADIE HA COMPLETADO ESTA RUTA TODAVIA</div>';
+  }).catch((e) => { if (token === rkToken) list.innerHTML = `<div class="rkr none">${(e as Error).message}</div>`; });
 }
 
 // =================== SELECCION ===================
@@ -295,7 +346,7 @@ export async function initMenu(hooks: MenuHooks) {
   $('cups-del').onclick = () => { if (app.cupId && confirm('¿Borrar esta copa y sus resultados?')) { deleteCup(app.cupId); app.cupId = ''; saveApp(); renderCups(); } };
   $('opts-close').onclick = () => { $('opts').hidden = true; renderInfo(); };
   $('b-back').onclick = () => showScreen('title'); $('b-go').onclick = () => { const c = getCup(app.cupId); if (app.mode === 'cup' && (!c || cupDone(c))) openCups(); else H.start(); };
-  $('z-back').onclick = () => showScreen('title');
+  $('z-back').onclick = () => showScreen('title'); $('rk-back').onclick = () => showScreen('title');
   for (const [id, key] of [['in-mass', 'massKg'], ['in-ftp', 'ftp'], ['z-mass', 'massKg'], ['z-ftp', 'ftp']] as const) $(id).addEventListener('change', (e) => { const v = parseFloat((e.target as HTMLInputElement).value); if (v > 0) { H.profile[key] = v; H.saveProfile(); renderInfo(); } });
   $('file-gpx').addEventListener('change', async (ev) => {
     const f = (ev.target as HTMLInputElement).files?.[0]; if (!f) return;
@@ -317,9 +368,10 @@ export async function initMenu(hooks: MenuHooks) {
       const mv: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -4, ArrowDown: 4 };
       if (e.key in mv) { chooseRider(RIDERS[Math.max(0, Math.min(RIDERS.length - 1, i + mv[e.key]))].id); e.preventDefault(); }
       else if (e.key === 'Enter') { H.start(); e.preventDefault(); } else if (e.key === 'Escape') showScreen('title');
-    } else if (document.body.className === 'zone' && e.key === 'Escape') showScreen('title');
+    } else if ((document.body.className === 'zone' || document.body.className === 'rank') && e.key === 'Escape') showScreen('title');
   });
   routeInfo = await applyRoute();
+  startTitleAnim();
   showScreen('title');
   $('tmsg').textContent = noTrainerMsg();
 }

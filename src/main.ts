@@ -14,7 +14,8 @@ import { app, specOf, isRace } from './state';
 import { makeBots, pickBotIds, stepBot, type Bot } from './bots';
 import { buildCheckpoints, BONUS_M, makeWind, loadGhost, saveGhost, ghostAt, CUP_WORLDS, cupRoute, getCup, cupDone, cupTable, recordCupRace, type Checkpoint, type Ghost, type Cup } from './race';
 import { RESPONSES, cadenceTc } from './response';
-import { recordRide, unlock, type RideRec } from './zone';
+import { recordRide, unlock, genKm, type RideRec } from './zone';
+import { identity, submitScore } from './online';
 import { buildGates, draw, itemSpeed, ITEMS, ITEM_ORDER, EFFECT_S, type Gate, type Draw, type ItemId } from './items';
 import { music, sfx, toggleMute, isMuted, unlockAudio } from './audio';
 import { riderPortrait } from './sprites';
@@ -197,6 +198,14 @@ function finish(title: string) {
   const news = recordRide({ rec, workoutDone: !!workout && done, cupWonKm });
   const ach = $('sm-ach'); ach.hidden = !news.length; ach.innerHTML = news.map((a) => `<span><i style="background:${a.color}">${a.mark}</i>${a.name}</span>`).join('');
   if (news.length) sfx('finish');
+  // marca online: solo rutas propias de 20-50 km completas, en libre o carrera
+  const on = $('sm-online'); on.hidden = true;
+  if (rec.done && genKm(rec.routeId) && (rec.mode === 'free' || rec.mode === 'race') && identity()) {
+    on.hidden = false; on.textContent = 'SUBIENDO TU MARCA…';
+    submitScore({ route: rec.routeId, seconds: rec.seconds, avgW: rec.avgW, mass: rider.massKg, mode: rec.mode })
+      .then((p) => { if (p) on.textContent = `CLASIFICACION ${genKm(rec.routeId)} KM: TIEMPO #${p.rankTime} · W/KG #${p.rankWkg} DE ${p.of}`; })
+      .catch((e) => { on.textContent = `NO SE PUDO SUBIR LA MARCA: ${(e as Error).message}`; });
+  }
   $('summary').hidden = false;
 }
 /** Podio con los retratos de los tres primeros. */
