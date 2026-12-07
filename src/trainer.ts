@@ -1,5 +1,5 @@
 // Rodillo: interfaz comun, version simulada (teclado) y version real por Bluetooth (FTMS).
-export interface TrainerData { powerW: number; cadenceRpm: number; }
+export interface TrainerData { powerW: number; cadenceRpm: number; speedMs?: number; }
 export interface Trainer {
   readonly name: string;
   /** true si el rodillo acepta potencia objetivo (permite marchas virtuales). */
@@ -96,7 +96,8 @@ export class FtmsTrainer implements Trainer {
   private parse(v: DataView) {
     const flags = v.getUint16(0, true);
     let o = 2;
-    if (!(flags & 0x0001)) o += 2; // velocidad instantanea
+    let speedMs = 0;
+    if (!(flags & 0x0001)) { speedMs = v.getUint16(o, true) / 360; o += 2; } // velocidad instantanea (0,01 km/h)
     if (flags & 0x0002) o += 2; // velocidad media
     let cadence = 0, power = 0;
     if (flags & 0x0004) { cadence = v.getUint16(o, true) / 2; o += 2; }
@@ -104,7 +105,7 @@ export class FtmsTrainer implements Trainer {
     if (flags & 0x0010) o += 3; // distancia total
     if (flags & 0x0020) o += 2; // nivel de resistencia
     if (flags & 0x0040) { power = v.getInt16(o, true); o += 2; }
-    this.onData({ powerW: Math.max(0, power), cadenceRpm: cadence });
+    this.onData({ powerW: Math.max(0, power), cadenceRpm: cadence, speedMs });
   }
 
   setGrade(grade: number) {

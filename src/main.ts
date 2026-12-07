@@ -56,7 +56,7 @@ const trainerReady = () => trainer instanceof FtmsTrainer || DEV_KEYS;
 let trainer: Trainer = new KeyboardTrainer(), click: ZwiftClick | null = null;
 let hrm: HeartRateMonitor | null = null, hr = 0, hrAt = 0;
 let power = 0, cadence = 0, smoothCad = 0, speed = 0, distance = 0, elapsed = 0, crank = 0, smoothGrade = 0, gain = 0, energyJ = 0;
-const bind = (t: Trainer) => { trainer = t; tunedFor = null; t.onData = (d) => { power = d.powerW; cadence = d.cadenceRpm; }; };
+const bind = (t: Trainer) => { trainer = t; tunedFor = null; t.onData = (d) => { power = d.powerW; cadence = d.cadenceRpm; physSample(d.speedMs ?? 0, d.cadenceRpm); }; };
 bind(trainer);
 
 let toastTimer = 0;
@@ -267,6 +267,14 @@ $('sm-fotos').addEventListener('click', downloadShots);
 const telem: string[] = ['t_s,fase,cad_rpm,cad_filtrada,potencia_w,marcha,pendiente_pct,speed_ms,effspeed_ms,objetivo_w,enviado_w,viento_ms,rebufo,control,pend_efectiva_pct,escala_sim'];
 let lastTel = 0;
 const SIM_REF = 2.6; // relacion (plato/pinon) con la que el rodillo reproduce la fuerza real; es una referencia, no una marcha del juego
+// Relacion fisica real (plato/pinon) de tu rodillo: velocidad de la rueda del rodillo / vueltas de pedal. Se mide sola y se compensa,
+// asi da igual la marcha que lleves puesta: las marchas son solo las virtuales (como con el Zwift Click).
+let rPhys = SIM_REF;
+function physSample(speedMs: number, cad: number) {
+  if (speedMs < 1.5 || cad < 45) return;
+  const r = speedMs / ((cad / 60) * 2.1); if (r < 1 || r > 7) return;
+  rPhys += (r - rPhys) * 0.02;
+}
 let simScale = Math.max(0.3, Math.min(3, parseFloat(localStorage.getItem('rodillo.simscale') ?? '1') || 1));
 function downloadTelemetry() {
   if (telem.length < 2) { toast('Sin telemetría: pedalea primero', 2500); return; }
@@ -381,7 +389,7 @@ function tick(now: number) {
   if (simGear) {
     const m = rider.massKg + BIKE_KG, th = Math.atan(smoothGrade), va = speed + wind;
     const fWheel = cfg.massKg * G * Math.sin(th) + cfg.crr * cfg.massKg * G * Math.cos(th) + 0.5 * (cfg.rho ?? 1.225) * cfg.cda * va * Math.abs(va);
-    const vt = (cadence / 60) * SIM_REF * 2.1, ft = fWheel * (drive.ratio / SIM_REF) * simScale;
+    const vt = (cadence / 60) * rPhys * 2.1, ft = fWheel * (drive.ratio / rPhys) * simScale;
     const x = (ft - 0.004 * m * G - 0.2 * vt * vt) / (m * G), raw = Math.tan(Math.asin(Math.max(-0.3, Math.min(0.45, x))));
     const tc = RESPONSES[app.response].gradeTc; simSmooth += (raw - simSmooth) * (tc > 0 ? Math.min(1, dt / tc) : 1); gEff = simSmooth;
   } else simSmooth = 0;
@@ -464,7 +472,7 @@ function tick(now: number) {
   if (turbo.extraLeft > 0) fx.push({ t: `VIENTO DE COLA ${Math.ceil(turbo.extraLeft)}S`, c: 'good' });
   if (ghost && phase !== 'done') { const gd = ghostAt(ghost, elapsed, course.length), s = Math.round((gd - distance) / Math.max(speed, 3)); fx.push({ t: `FANTASMA ${s > 0 ? '+' : s < 0 ? '-' : ''}${Math.abs(s)}S`, c: s > 0 ? 'bad' : 'good' }); }
   if (app.routeId === 'lab.gpx' && phase !== 'done') {
-    fx.push({ t: 'LAB · SIMULACION', c: 'on' }); fx.push({ t: `ESCALA ${simScale.toFixed(2)} ( [ ] )` });
+    fx.push({ t: 'LAB · SIMULACION', c: 'on' }); fx.push({ t: `ESCALA ${simScale.toFixed(2)} ( [ ] ) · RODILLO ${rPhys.toFixed(2)}` });
     fx.push({ t: `PEDAL ${Math.round(power)} W · TEORICO ${Math.round(powerRequired(speed, smoothGrade, cfg, wind))} W` });
   }
   updateFx(screen === 'ride' ? fx : []);
