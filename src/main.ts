@@ -390,9 +390,12 @@ function tick(now: number) {
   const simGear = trainer.controllable && !workout;
   let gEff = 0;
   if (simGear) {
-    const m = rider.massKg + BIKE_KG, th = Math.atan(smoothGrade), va = speed + wind;
-    const fWheel = cfg.massKg * G * Math.sin(th) + cfg.crr * cfg.massKg * G * Math.cos(th) + 0.5 * (cfg.rho ?? 1.225) * cfg.cda * va * Math.abs(va);
     const virt = !!click || virtGears || app.gears === 'virt'; // con Click/teclado: marchas virtuales (la fisica se compensa); sin ellos: manda tu marcha fisica
+    // La fuerza que debe sentir el pedal es la de ir A LA VELOCIDAD QUE FIJAN TU CADENCIA Y TU MARCHA (como en una bici real), no la de la velocidad
+    // del juego: asi en el llano una marcha larga a mucha cadencia cuesta de verdad (antes pedaleabas a 120 rpm en la mas larga con 50 W).
+    const vk = virt ? Math.min(30, drive.speedAt(cadence)) : trainerV > 1 ? trainerV : speed;
+    const m = rider.massKg + BIKE_KG, th = Math.atan(smoothGrade), va = vk + wind;
+    const fWheel = cfg.massKg * G * Math.sin(th) + cfg.crr * cfg.massKg * G * Math.cos(th) + 0.5 * (cfg.rho ?? 1.225) * cfg.cda * va * Math.abs(va);
     const vt = virt || trainerV < 1 ? (cadence / 60) * rPhys * 2.1 : trainerV, ft = fWheel * (virt ? drive.ratio / rPhys : 1) * simScale;
     const x = (ft - 0.004 * m * G - 0.2 * vt * vt) / (m * G), raw = Math.tan(Math.asin(Math.max(-0.3, Math.min(0.45, x))));
     const tc = RESPONSES[app.response].gradeTc; simSmooth += (raw - simSmooth) * (tc > 0 ? Math.min(1, dt / tc) : 1); gEff = simSmooth;
