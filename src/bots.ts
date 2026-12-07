@@ -27,6 +27,7 @@ export interface Bot {
   def: RiderDef; style: Style; cfg: RiderConfig; ftp: number; effort: number; phase: number; lane: number;
   d: number; v: number; power: number; finishT: number | null; phase2: number;
   attackLeft: number; tired: number; nextAttack: number; hot: number; // hot: tramo de sprint/premio (esfuerzo extra)
+  fxMul: number; fxLeft: number; // efecto de objeto (jeringa, chincheta...)
   mood: Mood; moodLeft: number; wbal: number; spent: boolean; // wbal: reserva para esfuerzos por encima del FTP
 }
 // Nivel individual respecto al % elegido: unos mas flojos y otros mas fuertes (84-96 % si eliges 90) + forma del dia
@@ -44,7 +45,7 @@ export function makeBots(ids: string[], ftp: number, massKg: number, cda: number
     return {
       def, style, cfg: { massKg: massKg * MASS_MUL[i], cda, crr }, ftp: ftp * (1 + lv[i] + form), effort: 1, phase: Math.random() * 6.28, lane: LANES[i],
       d: 0, v: 0, power: 0, finishT: null, phase2: 0, attackLeft: 0, tired: 0, nextAttack: 50 + Math.random() * 60 / style.aggr, hot: 0,
-      mood: 'steady', moodLeft: 10 + Math.random() * 20, wbal: 1, spent: false,
+      mood: 'steady', moodLeft: 10 + Math.random() * 20, wbal: 1, spent: false, fxMul: 1, fxLeft: 0,
     };
   });
 }
@@ -92,8 +93,10 @@ export function stepBot(b: Bot, c: BotCtx): 'attack' | undefined {
   b.wbal = Math.max(0, Math.min(1, b.wbal + (ratio > 1 ? -(ratio - 1) * dt / 12 : (1 - ratio) * dt / 70)));
   if (b.wbal < 0.12) b.spent = true; else if (b.wbal > 0.45) b.spent = false;
   if (b.spent && finish - b.d > 450) pw = Math.min(pw, b.ftp * 0.95);
-  b.power = pw;
-  b.v = stepSpeed(b.v, pw, g, { ...b.cfg, cda: b.cfg.cda * (1 - 0.38 * draft), crr: b.cfg.crr * c.crrMul }, dt, c.wind);
+  if (b.fxLeft > 0) b.fxLeft -= dt;
+  const phys = b.fxLeft > 0 ? pw * b.fxMul : pw; // el objeto cambia la potencia que llega a la rueda, no la reserva
+  b.power = phys;
+  b.v = stepSpeed(b.v, phys, g, { ...b.cfg, cda: b.cfg.cda * (1 - 0.38 * draft), crr: b.cfg.crr * c.crrMul }, dt, c.wind);
   b.d += b.v * dt;
   if (b.d >= finish) b.finishT = t - (b.d - finish) / Math.max(b.v, 1);
   return ev;

@@ -77,6 +77,21 @@
         <input id="file-gpx" type="file" accept=".gpx" hidden>
       </section>
 
+      <!-- ============ MI ZONA ============ -->
+      <section id="s-zone" class="scr">
+        <h2 id="z-h">MI ZONA</h2>
+        <div id="z-left">
+          <h3>DATOS</h3>
+          <div id="z-prow"><label>PESO<input id="z-mass" type="number" min="40" max="150" step="0.5"></label><label>FTP<input id="z-ftp" type="number" min="50" max="500" step="1"></label></div>
+          <div id="z-stats"></div>
+          <h3>MEDALLAS</h3>
+          <div id="z-medals"></div>
+        </div>
+        <div id="z-right"><h3>LOGROS <em id="z-achn"></em></h3><div id="z-ach"></div></div>
+        <div id="z-rides"><h3>ULTIMAS RODADAS</h3><div id="z-list"></div></div>
+        <button id="z-back">ATRAS</button>
+      </section>
+
       <!-- ============ HUD DE RUTA ============ -->
       <div id="hud">
         <div id="lcol">
@@ -113,6 +128,8 @@
         <section id="h-map" class="panel"><canvas id="minimap" width="76" height="52"></canvas><div class="mm-foot"><span id="mm-name"></span><span id="mm-km"></span></div></section>
         <div id="turbo" hidden><b>TURBO</b><div class="tbar"><i id="turbo-fill"></i></div></div>
         <section id="h-gearbox" class="panel"><small>DESARROLLO</small><b id="h-gear">1/18</b><small id="h-gear-l"></small></section>
+        <div id="itemfx" hidden><canvas id="if-icon" width="16" height="16"></canvas><div class="ifx"><b id="if-name"></b><div class="tbar"><i id="if-fill"></i></div></div></div>
+        <div id="roulette" hidden><b id="rl-title">SORTEO</b><canvas id="rl-icon" width="16" height="16"></canvas><span id="rl-text"></span></div>
         <div id="fx" hidden></div>
 <div id="rain" hidden></div>
         <div id="big" hidden></div>
@@ -128,6 +145,7 @@
           <canvas id="podium" width="160" height="72" hidden></canvas>
           <div id="sm-rank" hidden></div>
           <div id="sm-grid"></div>
+          <div id="sm-ach" hidden></div>
           <div class="sm-btns"><button id="sm-next" hidden>SIGUIENTE CARRERA</button><button id="sm-export">EXPORTAR FIT</button><button id="sm-tcx">TCX</button><button id="sm-menu">VOLVER</button></div>
         </div>
       </div>

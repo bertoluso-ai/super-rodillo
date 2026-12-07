@@ -12,14 +12,16 @@ import { HeartRateMonitor } from './hrm';
 import { FtmsTrainer, KeyboardTrainer, type Trainer } from './trainer';
 import { app, specOf, isRace } from './state';
 import { makeBots, pickBotIds, stepBot, type Bot } from './bots';
-import { buildCheckpoints, BONUS_M, buildItems, rollPrize, PRIZES, makeWind, loadGhost, saveGhost, ghostAt, CUP_WORLDS, cupRoute, getCup, cupDone, cupTable, recordCupRace, type Checkpoint, type Item, type Ghost, type Cup } from './race';
+import { buildCheckpoints, BONUS_M, makeWind, loadGhost, saveGhost, ghostAt, CUP_WORLDS, cupRoute, getCup, cupDone, cupTable, recordCupRace, type Checkpoint, type Ghost, type Cup } from './race';
 import { RESPONSES, cadenceTc } from './response';
+import { recordRide, unlock, type RideRec } from './zone';
+import { buildGates, draw, itemSpeed, ITEMS, ITEM_ORDER, EFFECT_S, type Gate, type Draw, type ItemId } from './items';
 import { music, sfx, toggleMute, isMuted, unlockAudio } from './audio';
 import { riderPortrait } from './sprites';
 import { Turbo } from './powerup';
 import { applyRoute, loadCatalog } from './routes';
 import { initMenu, showScreen } from './menu';
-import { initHud, resetHud, updateHud, fmtTime, type WorkoutHud, updateRace, hideRace, updateTurbo, updateFx, bigText, type RaceRow } from './hud';
+import { initHud, resetHud, updateHud, fmtTime, type WorkoutHud, updateRace, hideRace, updateTurbo, updateFx, bigText, updateRoulette, updateItemFx, type RaceRow } from './hud';
 
 const $ = (id: string) => document.getElementById(id)!;
 const world = new World($('c') as HTMLCanvasElement);
@@ -38,10 +40,13 @@ let workout: Workout | null = null, wTime = 0;
 let effSpeed = 0;
 let bots: Bot[] = [], raceLen = 0, raceOn = false, finalRank = 0;
 let cup: Cup | null = null, cdLeft = 0, goUntil = 0, drafting = 0, rain = false, isRecord = false;
-let checkpoints: Checkpoint[] = [], items: Item[] = [], windFn: (d: number) => number = () => 0;
+let checkpoints: Checkpoint[] = [], items: Gate[] = [], windFn: (d: number) => number = () => 0;
 let ghost: Ghost | null = null, ghostRec: number[] = [0];
 let tunedFor: (typeof RESPONSES)[keyof typeof RESPONSES] | null = null, slewed: number | null = null;
 let exportGeo: ReturnType<typeof geoAt> = null; // mapa y perfil de la ultima actividad, para el TCX
+interface Raffle { t: number; d: Draw; applied: boolean; lastIcon: number; }
+let raffle: Raffle | null = null; const myFx: { id: ItemId | null; left: number } = { id: null, left: 0 };
+const RAFFLE_SPIN = 2.4, RAFFLE_SHOW = 3.8;
 const turbo = new Turbo(); turbo.onStart = () => toast('¡TURBO!', 2500);
 // el juego exige rodillo Bluetooth; el teclado solo para desarrollo (abrir con #teclado)
 const DEV_KEYS = location.hash === '#teclado';
@@ -96,7 +101,7 @@ window.addEventListener('keydown', (e) => {
 function resetSession() {
   recorder.clear(); resetHud();
   speed = distance = elapsed = wTime = gain = energyJ = 0; smoothCad = 0; phase = 'ready';
-  trainer.setTargetPower(null); turbo.reset(); world.setBoost(false);
+  trainer.setTargetPower(null); turbo.reset(); world.setBoost(false); raffle = null; myFx.id = null; myFx.left = 0; updateRoulette(null); updateItemFx(null, 0);
   cdLeft = 0; drafting = 0; isRecord = false; ghostRec = [0]; effSpeed = 0; bigText('');
 }
 function currentWorkout(): Workout | null {
@@ -112,7 +117,7 @@ function startRide() {
     const inCup = app.mode === 'cup' && cup, ids = inCup ? cup!.botIds : pickBotIds(rider.rider), pct = inCup ? cup!.rivalPct : o.rivalPct;
     bots = makeBots(ids, rider.ftp * (pct / 100), rider.massKg, rider.cda, rider.crr);
     if (o.sprints) checkpoints = buildCheckpoints(raceLen);
-    if (o.boxes) items = buildItems(raceLen);
+    if (o.boxes) items = buildGates(raceLen);
     if (o.wind) windFn = makeWind();
     rain = o.rain && Math.random() < 0.3;
   }
@@ -135,11 +140,11 @@ function togglePause() {
   if (phase === 'running') phase = 'paused'; else if (phase === 'paused' || phase === 'ready') phase = 'running';
   $('b-pause').textContent = phase === 'paused' ? 'SIGUE' : 'PAUSA';
 }
-interface Row { name: string; d: number; gap: string; me: boolean; t: number; }
+interface Row { name: string; d: number; gap: string; me: boolean; t: number; fx: number; }
 /** Clasificacion actual: distancia recorrida y diferencia en segundos respecto a ti. */
 function standings(): Row[] {
   const v = Math.max(speed, 4);
-  const all: Row[] = [{ name: 'YO', d: distance, gap: '', me: true, t: elapsed }, ...bots.map((b) => ({ name: b.def.name, d: b.d, gap: '', me: false, t: b.finishT ?? elapsed + (raceLen - b.d) / Math.max(b.v, 3) }))];
+  const all: Row[] = [{ name: 'YO', d: distance, gap: '', me: true, t: elapsed, fx: myFx.left > 0 && myFx.id ? (ITEMS[myFx.id].good ? 1 : -1) : 0 }, ...bots.map((b) => ({ name: b.def.name, d: b.d, gap: '', me: false, fx: b.fxLeft > 0 ? (b.fxMul > 1 ? 1 : -1) : 0, t: b.finishT ?? elapsed + (raceLen - b.d) / Math.max(b.v, 3) }))];
   all.sort((a, b) => b.d - a.d);
   for (const x of all) if (!x.me) { const s = Math.round((x.d - distance) / v); x.gap = (s > 0 ? '+' : s < 0 ? '-' : '') + Math.abs(s) + 'S'; }
   return all;
@@ -156,7 +161,7 @@ function finish(title: string) {
     cell(Math.round(cad) + ' rpm', 'Cadencia media') + (hrs.length ? cell(Math.round(hrs.reduce((a, x) => a + x, 0) / hrs.length) + ' bpm', 'Pulso medio') + cell(Math.max(...hrs) + ' bpm', 'Pulso máx.') : '') + cell((s.avgPower / rider.massKg).toFixed(2), 'W/kg medio') + cell(s.seconds > 1 ? ((s.distanceM / s.seconds) * 3.6).toFixed(1) + ' km/h' : '—', 'Vel. media');
   ($('sm-export') as HTMLButtonElement).disabled = ($('sm-tcx') as HTMLButtonElement).disabled = !recorder.samples.length;
   const rk = $('sm-rank'), pod = $('podium') as HTMLCanvasElement, next = $('sm-next') as HTMLButtonElement;
-  rk.hidden = !raceOn; pod.hidden = !raceOn; next.hidden = true;
+  rk.hidden = !raceOn; pod.hidden = !raceOn; next.hidden = true; let cupWonKm: number | null = null;
   if (!raceOn) sfx('finish');
   if (raceOn) {
     const finished = distance >= raceLen - 5; // si abandonas quedas ultimo, sin tiempo
@@ -171,7 +176,7 @@ function finish(title: string) {
       const table = cupTable(cup), last = cupDone(cup);
       $('sm-title').textContent = !done ? 'CARRERA ABANDONADA · SE REPITE' : last ? (table[0].id === 'YO' ? '¡CAMPEON DE LA COPA!' : `COPA FINAL · ${table.findIndex((x) => x.id === 'YO') + 1}º`) : `${CUP_WORLDS[cup.results.length - 1]} · ${finalRank}º DE ${rows.length}`;
       rk.innerHTML = `<div style="grid-column:span 2;color:#9ad">CARRERA ${cup.results.length}/4 · CLASIFICACION GENERAL</div>` + table.map((x, i) => `<div class="${x.id === 'YO' ? 'me' : ''}">${i + 1}. ${x.name} ${x.pts} PTS</div>`).join('');
-      next.hidden = !done || last;
+      next.hidden = !done || last; if (done && last && table[0].id === 'YO') cupWonKm = cup.km;
     } else {
       $('sm-title').textContent = !finished ? `ABANDONO · ${finalRank}º DE ${rows.length}` : finalRank === 1 ? '¡VICTORIA!' : `¡META! ${finalRank}º DE ${rows.length}`;
       rk.innerHTML = rows.map((x, i) => `<div class="${x.id === 'YO' ? 'me' : ''}">${i + 1}. ${x.name} ${isFinite(x.t) ? fmtTime(x.t) : 'ABANDONO'}</div>`).join('');
@@ -184,6 +189,14 @@ function finish(title: string) {
     if (!best || elapsed < best.time) { saveGhost(app.routeId, { time: elapsed, d: ghostRec.map((v) => Math.round(v)) }); isRecord = true; }
     $('sm-grid').insertAdjacentHTML('afterbegin', cell(isRecord ? '¡NUEVO!' : fmtTime(best?.time ?? elapsed), 'Record ruta'));
   }
+  // historial y logros
+  const lenR = getCourse().length;
+  const done = workout ? wTime >= workout.totalS - 1 : raceOn ? distance >= raceLen - 5 : isFinite(lenR) && distance >= lenR - 5;
+  const rec: RideRec = { id: Date.now().toString(36), ts: Date.now(), mode: app.mode, routeId: app.routeId, routeName: workout?.name ?? getCourse().name, km: distance / 1000, seconds: s.seconds, distanceM: s.distanceM, gainM: gain,
+    avgW: s.avgPower, maxW: s.maxPower, avgHr: hrs.length ? hrs.reduce((a, x) => a + x, 0) / hrs.length : 0, wkg: s.avgPower / rider.massKg, rank: raceOn ? finalRank : 0, of: raceOn ? bots.length + 1 : 0, done };
+  const news = recordRide({ rec, workoutDone: !!workout && done, cupWonKm });
+  const ach = $('sm-ach'); ach.hidden = !news.length; ach.innerHTML = news.map((a) => `<span><i style="background:${a.color}">${a.mark}</i>${a.name}</span>`).join('');
+  if (news.length) sfx('finish');
   $('summary').hidden = false;
 }
 /** Podio con los retratos de los tres primeros. */
@@ -215,6 +228,24 @@ window.addEventListener('keydown', (e) => { if ((e.key === 'm' || e.key === 'M')
 let last = performance.now();
 const toastOnce = (text: string, ms = 2500) => toast(text, ms);
 /** Cruce de metas volantes / premio: orden de llegada y bonificacion en metros. Devuelve los metros de bonificacion. */
+/** Aplica el resultado del sorteo: el objeto bueno va al ganador, el malo al rival marcado. Devuelve el texto a mostrar. */
+function drawText(d: Draw): string {
+  const it = ITEMS[d.item], w = d.winner.id === 'YO' ? 'TU' : d.winner.name;
+  if (it.good) return d.winner.id === 'YO' ? `¡TE TOCA ${it.name}! ${it.mul > 1.3 ? '+40' : '+20'}% FUERZA 1 MIN` : `${w} USA ${it.name}`;
+  const t = d.target;
+  if (!t) return `${w} LANZA ${it.name}`;
+  return d.winner.id === 'YO' ? `LANZAS ${it.name} A ${t.name}` : t.id === 'YO' ? `¡${d.winner.name} TE LANZA ${it.name}! ${it.mul < 0.7 ? '-40' : '-20'}%` : `${w} LANZA ${it.name} A ${t.name}`;
+}
+function applyDraw(d: Draw) {
+  const it = ITEMS[d.item], rec = it.good ? d.winner : d.target;
+  if (rec) {
+    if (rec.id === 'YO') { myFx.id = d.item; myFx.left = EFFECT_S; }
+    else { const b = bots.find((x) => x.def.id === rec.id); if (b) { b.fxMul = it.mul; b.fxLeft = EFFECT_S; } }
+  }
+  const me = d.winner.id === 'YO' || d.target?.id === 'YO';
+  if (d.winner.id === 'YO') { const a = unlock('objeto'); if (a) toast(`¡LOGRO! ${a.name}`, 3000); }
+  sfx(me ? (it.good ? 'pickup' : 'attack') : 'click');
+}
 function crossCheckpoints(prev: number, now: number, who: string): number {
   let bonus = 0;
   for (const cp of checkpoints) if (prev < cp.d && now >= cp.d && !cp.order.includes(who)) {
@@ -265,7 +296,9 @@ function tick(now: number) {
       gearTarget = vk >= coast ? powerRequired(vk, smoothGrade, cfg, wind) : 0; // rueda libre: sin carga
     } else { smoothCad = cadence; speed = stepSpeed(speed, power, smoothGrade, cfg, dt, wind); }
     const before = distance, turboOn = !raceOn || o.turbo, boost = workout ? 1 : turbo.update(dt, power, rider.ftp, turboOn); // turbo: solo fuera de los entrenos
-    world.setBoost(boost > 1); effSpeed = speed * boost;
+    world.setBoost(boost > 1); if (myFx.left > 0) myFx.left -= dt;
+    const vItem = myFx.left > 0 && myFx.id ? itemSpeed(speed, ITEMS[myFx.id].mul, smoothGrade, cfg, wind) : speed;
+    effSpeed = vItem * boost;
     distance += effSpeed * dt; elapsed += dt; energyJ += power * dt;
     gain += Math.max(0, elevation(distance) - elevation(before));
     recorder.tick(elapsed, power, cadence, speed, distance, hrNow);
@@ -275,9 +308,10 @@ function tick(now: number) {
       distance += crossCheckpoints(before, distance, 'YO');
       for (const cp of checkpoints) if (!cp.warned && cp.d - distance < 450 && cp.d > distance) { cp.warned = true; toastOnce(`${cp.label} EN 450 M`, 3000); sfx('sprint'); }
       for (const it of items) if (!it.taken && before < it.d && distance >= it.d) {
-        it.taken = true; const pz = rollPrize(); sfx('pickup'); toastOnce(`¡CAJA! ${PRIZES[pz].name}: ${PRIZES[pz].desc}`, 3000);
-        if (pz === 'gel') turbo.addCharge(0.5); else if (pz === 'bidon') turbo.addCharge(1); else turbo.extraLeft = 12;
+        it.taken = true;
+        if (!raffle) raffle = { t: 0, d: draw([{ id: 'YO', name: 'YO', d: distance }, ...bots.filter((x) => x.finishT === null).map((x) => ({ id: x.def.id, name: x.def.name, d: x.d }))]), applied: false, lastIcon: -1 };
       }
+      if (raffle) { raffle.t += dt; if (raffle.t >= RAFFLE_SPIN && !raffle.applied) { raffle.applied = true; applyDraw(raffle.d); } if (raffle.t > RAFFLE_SPIN + RAFFLE_SHOW) { raffle = null; updateRoulette(null); } }
       for (const b of bots) {
         const prev = b.d; b.hot = checkpoints.some((cp) => cp.d - b.d > 0 && cp.d - b.d < 450) ? 1 : 0;
         let gapAhead = distance > b.d ? distance - b.d : 99; for (const o2 of bots) if (o2 !== b && o2.d > b.d && o2.d - b.d < gapAhead) gapAhead = o2.d - b.d;
@@ -324,7 +358,14 @@ function tick(now: number) {
   if (turbo.extraLeft > 0) fx.push({ t: `VIENTO DE COLA ${Math.ceil(turbo.extraLeft)}S`, c: 'good' });
   if (ghost && phase !== 'done') { const gd = ghostAt(ghost, elapsed, course.length), s = Math.round((gd - distance) / Math.max(speed, 3)); fx.push({ t: `FANTASMA ${s > 0 ? '+' : s < 0 ? '-' : ''}${Math.abs(s)}S`, c: s > 0 ? 'bad' : 'good' }); }
   updateFx(screen === 'ride' ? fx : []);
-  if (raceOn) { const rows = standings(); updateRace(rows.findIndex((x) => x.me) + 1, rows.length, rows.map((x) => ({ name: x.name, gap: x.gap, me: x.me }) as RaceRow)); }
+  updateItemFx(myFx.left > 0 ? myFx.id : null, myFx.left);
+  if (raffle && screen === 'ride') {
+    if (raffle.t < RAFFLE_SPIN) {
+      const k = Math.floor(now / 90) % ITEM_ORDER.length; if (k !== raffle.lastIcon) { raffle.lastIcon = k; sfx('click'); }
+      updateRoulette({ icon: raffle.t > RAFFLE_SPIN - 0.25 ? raffle.d.item : ITEM_ORDER[k], title: 'SORTEO', text: 'QUIEN SE LLEVA EL OBJETO...', bad: false });
+    } else updateRoulette({ icon: raffle.d.item, title: ITEMS[raffle.d.item].good ? 'ACELERON' : 'FRENAZO', text: drawText(raffle.d), bad: !ITEMS[raffle.d.item].good });
+  } else updateRoulette(null);
+  if (raceOn) { const rows = standings(); updateRace(rows.findIndex((x) => x.me) + 1, rows.length, rows.map((x) => ({ name: x.name, gap: x.gap, me: x.me, fx: x.fx }) as RaceRow)); }
   const view = bots.map((b) => ({ d: b.d, lane: b.lane, crank: b.phase2 }));
   if (ghost) view.push({ d: ghostAt(ghost, elapsed, course.length), lane: 0.9, crank: crank });
   world.update(distance, crank, 6.5, view, items, now / 1000);

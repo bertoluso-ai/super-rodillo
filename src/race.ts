@@ -26,21 +26,6 @@ export function buildCheckpoints(len: number): Checkpoint[] {
   return out.sort((a, b) => a.d - b.d);
 }
 
-// ---------- cajas sorpresa ----------
-export type Prize = 'gel' | 'bidon' | 'viento';
-export interface Item { d: number; lane: number; taken: boolean; }
-export const PRIZES: Record<Prize, { name: string; desc: string }> = {
-  gel: { name: 'GEL', desc: 'TURBO +50%' },
-  bidon: { name: 'BIDON', desc: 'TURBO AL MAXIMO' },
-  viento: { name: 'VIENTO DE COLA', desc: '+10% VELOCIDAD 12 S' },
-};
-export function buildItems(len: number): Item[] {
-  const out: Item[] = []; if (!isFinite(len)) return out;
-  for (let d = 1800; d < len - 1500; d += 2000 + Math.random() * 1200) out.push({ d, lane: (Math.random() - 0.5) * 3.2, taken: false });
-  return out;
-}
-export const rollPrize = (): Prize => (['gel', 'gel', 'bidon', 'viento'] as Prize[])[Math.floor(Math.random() * 4)];
-
 // ---------- viento y lluvia ----------
 /** Viento de cara (+) o de cola (-) en m/s, por tramos largos y suaves. */
 export function makeWind(): (d: number) => number {

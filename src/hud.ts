@@ -1,4 +1,5 @@
 // HUD de la pantalla de ruta: panel de potencia, barra central, intervalos y minimapa.
+import { itemIcon, ITEMS, EFFECT_S, type ItemId } from './items';
 import { getCourse, elevation } from './course';
 import { ZONE_BOUNDS, ZONE_COLORS, zoneOf } from './zones';
 import type { Workout } from './workouts';
@@ -130,11 +131,11 @@ export function drawWorkoutChart(cv: HTMLCanvasElement, w: Workout) {
 }
 
 // ---- carrera y turbo ----
-export interface RaceRow { name: string; gap: string; me: boolean; }
+export interface RaceRow { name: string; gap: string; me: boolean; fx?: number; }
 export function updateRace(pos: number, total: number, rows: RaceRow[]) {
   $('h-race').hidden = false;
   set('rc-pos', `POSICION ${pos}/${total}`);
-  const html = rows.map((r, i) => `<div class="rr${r.me ? ' me' : ''}"><i>${i + 1}</i><span>${r.name}</span><em>${r.gap}</em></div>`).join('');
+  const html = rows.map((r, i) => `<div class="rr${r.me ? ' me' : ''}${r.fx ? (r.fx > 0 ? ' up' : ' down') : ''}"><i>${i + 1}</i><span>${r.name}</span><em>${r.gap}</em></div>`).join('');
   if (cache.get('rc-rows') !== html) { cache.set('rc-rows', html); $('rc-rows').innerHTML = html; }
 }
 export const hideRace = () => { $('h-race').hidden = true; };
@@ -150,4 +151,21 @@ export function updateFx(lines: { t: string; c?: 'on' | 'good' | 'bad' }[]) {
 }
 export function bigText(text: string, small = false) {
   const b = $('big'); b.hidden = !text; if (b.textContent !== text) b.textContent = text; b.className = small ? 'sm' : '';
+}
+
+// ---------- objetos: ruleta del sorteo y efecto activo ----------
+const lastIcon = new Map<string, string>();
+function paintIcon(canvasId: string, icon: ItemId | 'misterio') {
+  if (lastIcon.get(canvasId) === icon) return; lastIcon.set(canvasId, icon);
+  const c = $(canvasId) as HTMLCanvasElement, g = c.getContext('2d')!; g.clearRect(0, 0, 16, 16); g.drawImage(itemIcon(icon), 0, 0);
+}
+export function updateRoulette(v: { icon: ItemId | 'misterio'; title: string; text: string; bad: boolean } | null) {
+  const el = $('roulette'); el.hidden = !v; if (!v) return;
+  paintIcon('rl-icon', v.icon); set('rl-title', v.title); set('rl-text', v.text); el.classList.toggle('bad', v.bad);
+}
+export function updateItemFx(id: ItemId | null, left: number) {
+  const el = $('itemfx'); el.hidden = !id; if (!id) return;
+  const it = ITEMS[id]; paintIcon('if-icon', id);
+  set('if-name', `${it.name} ${it.good ? '+' : '-'}${Math.round(Math.abs(it.mul - 1) * 100)}%`);
+  $('if-fill').style.width = `${Math.max(0, Math.min(1, left / EFFECT_S)) * 100}%`; el.classList.toggle('bad', !it.good);
 }

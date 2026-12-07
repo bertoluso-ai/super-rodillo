@@ -7,6 +7,7 @@ import { ZONE_COLORS, zoneOf } from './zones';
 import { catalog, applyRoute, setCustomGpx, routeProfile } from './routes';
 import { fmtTime } from './hud';
 import { RESPONSES, RESPONSE_ORDER } from './response';
+import { ACHIEVEMENTS, loadZone, totals } from './zone';
 import { MENU_SONGS, getSong, setSong } from './audio';
 import { pickBotIds } from './bots';
 import { loadGhost, cupRoute, loadCups, newCup, getCup, deleteCup, cupDone, cupTable, CUP_WORLDS, type Cup } from './race';
@@ -25,13 +26,13 @@ const WORLDS = [
   { n: 1, name: 'PRADERA', color: '#3fa84a' }, { n: 2, name: 'OTOÑO', color: '#d8742a' },
   { n: 3, name: 'SOL', color: '#c9a63a' }, { n: 4, name: 'ALPES', color: '#5a8ee0' },
 ];
-let H: MenuHooks, routeInfo = '', tIndex = 0, screen: 'title' | 'select' = 'title';
+let H: MenuHooks, routeInfo = '', tIndex = 0, screen: 'title' | 'select' | 'zone' = 'title';
 export const noTrainerMsg = () => navigator.bluetooth ? 'CONECTA TU RODILLO PARA JUGAR' : 'ESTE NAVEGADOR NO TIENE BLUETOOTH. USA CHROME O EDGE';
 const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
 
-export function showScreen(name: 'title' | 'select' | 'ride') {
+export function showScreen(name: 'title' | 'select' | 'zone' | 'ride') {
   document.body.className = name; if (name !== 'ride') screen = name;
-  if (name === 'title') renderTitle(); if (name === 'select') renderSelect();
+  if (name === 'title') renderTitle(); if (name === 'select') renderSelect(); if (name === 'zone') renderZone();
 }
 
 // =================== TITULO ===================
@@ -62,6 +63,7 @@ function buildItems(): TItem[] {
     { lab: 'MANDO ZWIFT', st: () => H.clickStatus(), run: conn(() => H.connectClick()) },
     { lab: 'RESPUESTA', st: () => ({ text: RESPONSES[app.response].label, ok: true }), run: () => { app.response = RESPONSE_ORDER[(RESPONSE_ORDER.indexOf(app.response) + 1) % RESPONSE_ORDER.length]; saveApp(); $('tmsg').textContent = `RESPUESTA ${RESPONSES[app.response].label}: ${RESPONSES[app.response].desc}`.toUpperCase(); renderTitle(); } },
     { lab: 'MUSICA', st: () => ({ text: getSong() < 0 ? 'NO' : MENU_SONGS[getSong()].name, ok: getSong() >= 0 }), run: () => { const n = getSong() + 1; setSong(n >= MENU_SONGS.length ? -1 : n); renderTitle(); } },
+    { lab: 'MI ZONA', run: () => showScreen('zone') },
     { lab: 'SIGUIENTE', go: true, run: () => { if (H.trainerReady()) showScreen('select'); else $('tmsg').textContent = noTrainerMsg(); } },
   ];
 }
@@ -75,6 +77,21 @@ function renderTitle() {
     row.onmouseenter = () => { if (tIndex !== i) { tIndex = i; box.querySelectorAll('.ti').forEach((e, k) => e.classList.toggle('sel', k === i)); } };
     row.onclick = () => it.run(); box.appendChild(row);
   });
+}
+
+// =================== MI ZONA ===================
+const DATE = (ts: number) => { const d = new Date(ts); return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`; };
+function renderZone() {
+  const z = loadZone(), t = totals(z), p = H.profile;
+  ($('z-mass') as HTMLInputElement).value = String(p.massKg); ($('z-ftp') as HTMLInputElement).value = String(p.ftp);
+  const h = Math.floor(t.seconds / 3600), m = Math.round((t.seconds % 3600) / 60);
+  $('z-stats').innerHTML = [['RODADAS', String(t.rides)], ['KM TOTALES', t.km.toFixed(1)], ['TIEMPO', `${h}H ${String(m).padStart(2, '0')}M`], ['DESNIVEL', `+${Math.round(t.gain)} M`]].map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join('');
+  const mk = (c: string, n: string, v: number) => `<span class="zm"><i style="background:${c}">${n}</i><b>${v}</b></span>`;
+  $('z-medals').innerHTML = `<div class="zm">${mk('#f2b81b', 'ORO', z.medals.gold)}${mk('#c0c4cc', 'PLATA', z.medals.silver)}${mk('#c07a3a', 'BRONCE', z.medals.bronze)}</div>` +
+    `<div class="zm">${[20, 30, 40, 50].map((k) => mk('linear-gradient(90deg,#e03030,#f08020,#f2d21b,#3fb84a,#3fa0e8,#8a4ad8)', `${k}K`, z.rainbows[k] ?? 0)).join('')}</div>`;
+  const got = ACHIEVEMENTS.filter((a) => z.ach[a.id]).length; $('z-achn').textContent = `${got}/${ACHIEVEMENTS.length}`;
+  $('z-ach').innerHTML = ACHIEVEMENTS.map((a) => `<div class="ach${z.ach[a.id] ? ' got' : ''}"><i style="background:${a.color}">${a.mark}</i><span><b>${a.name}</b><small>${a.desc}</small></span></div>`).join('');
+  $('z-list').innerHTML = z.rides.length ? '<div class="zr head"><span>FECHA</span><span>RUTA</span><span>TIEMPO</span><span>W/KG</span><span>PUESTO</span></div>' + z.rides.slice(0, 5).map((r) => `<div class="zr"><span>${DATE(r.ts)}</span><span>${r.routeName}</span><span>${fmtTime(r.seconds)}</span><span>${r.wkg.toFixed(1)}</span><span>${r.rank ? `${r.rank}/${r.of}` : r.done ? 'OK' : '-'}</span></div>`).join('') : '<div class="zr none">AUN NO HAS HECHO NINGUNA RODADA</div>';
 }
 
 // =================== SELECCION ===================
@@ -190,7 +207,7 @@ const OPT_ROWS: { k: keyof RaceOpts; t: string; d: string }[] = [
   { k: 'turbo', t: 'TURBO', d: '20 s al 95 % FTP = 8 s de impulso' },
   { k: 'draft', t: 'REBUFO', d: 'a rueda de un rival gastas menos' },
   { k: 'attacks', t: 'ATAQUES', d: 'los rivales se escapan y hay que responder' },
-  { k: 'boxes', t: 'CAJAS', d: 'sorpresas en la carretera' },
+  { k: 'boxes', t: 'OBJETOS', d: 'sorteo cada 2 km: jeringa, cafeina, chincheta, pajara' },
   { k: 'sprints', t: 'METAS Y PREMIOS', d: 'metas volantes y montaña con bonificación' },
   { k: 'wind', t: 'VIENTO', d: 'tramos de cara y de cola' },
   { k: 'rain', t: 'LLUVIA', d: 'a veces llueve: más rodadura' },
@@ -278,7 +295,8 @@ export async function initMenu(hooks: MenuHooks) {
   $('cups-del').onclick = () => { if (app.cupId && confirm('¿Borrar esta copa y sus resultados?')) { deleteCup(app.cupId); app.cupId = ''; saveApp(); renderCups(); } };
   $('opts-close').onclick = () => { $('opts').hidden = true; renderInfo(); };
   $('b-back').onclick = () => showScreen('title'); $('b-go').onclick = () => { const c = getCup(app.cupId); if (app.mode === 'cup' && (!c || cupDone(c))) openCups(); else H.start(); };
-  for (const [id, key] of [['in-mass', 'massKg'], ['in-ftp', 'ftp']] as const) $(id).addEventListener('change', (e) => { const v = parseFloat((e.target as HTMLInputElement).value); if (v > 0) { H.profile[key] = v; H.saveProfile(); renderInfo(); } });
+  $('z-back').onclick = () => showScreen('title');
+  for (const [id, key] of [['in-mass', 'massKg'], ['in-ftp', 'ftp'], ['z-mass', 'massKg'], ['z-ftp', 'ftp']] as const) $(id).addEventListener('change', (e) => { const v = parseFloat((e.target as HTMLInputElement).value); if (v > 0) { H.profile[key] = v; H.saveProfile(); renderInfo(); } });
   $('file-gpx').addEventListener('change', async (ev) => {
     const f = (ev.target as HTMLInputElement).files?.[0]; if (!f) return;
     try { setCustomGpx(await f.text(), f.name); saveApp(); routeInfo = await applyRoute(); } catch (e) { routeInfo = 'GPX: ' + (e as Error).message; }
@@ -299,7 +317,7 @@ export async function initMenu(hooks: MenuHooks) {
       const mv: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -4, ArrowDown: 4 };
       if (e.key in mv) { chooseRider(RIDERS[Math.max(0, Math.min(RIDERS.length - 1, i + mv[e.key]))].id); e.preventDefault(); }
       else if (e.key === 'Enter') { H.start(); e.preventDefault(); } else if (e.key === 'Escape') showScreen('title');
-    }
+    } else if (document.body.className === 'zone' && e.key === 'Escape') showScreen('title');
   });
   routeInfo = await applyRoute();
   showScreen('title');
