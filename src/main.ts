@@ -335,7 +335,10 @@ function tick(now: number) {
       smoothCad += (cadence - smoothCad) * Math.min(1, dt / cadenceTc(app.response, Math.abs(cadence - smoothCad)));
       const vk = drive.speedAt(smoothCad), coast = stepSpeed(speed, 0, smoothGrade, cfg, dt, wind);
       speed = Math.max(vk, coast);
-      gearTarget = vk >= coast ? powerRequired(vk, smoothGrade, cfg, wind) : 0; // rueda libre: sin carga
+      // rueda libre: la resistencia no se corta de golpe al quedar por debajo de la velocidad de la rueda, sino que baja
+      // poco a poco entre el 100 % y el 88 % de esa velocidad (sin saltos 0/carga cuando cadencia y rueda van parejas)
+      const eng = vk >= coast || coast < 0.5 ? 1 : Math.max(0, (vk / coast - 0.88) / 0.12);
+      gearTarget = powerRequired(vk, smoothGrade, cfg, wind) * eng;
     } else { smoothCad = cadence; speed = stepSpeed(speed, power, smoothGrade, cfg, dt, wind); }
     const before = distance, turboOn = !raceOn || (o.turbo && !online()), boost = workout ? 1 : turbo.update(dt, power, rider.ftp, turboOn); // turbo: solo fuera de los entrenos
     world.setBoost(boost > 1); if (myFx.left > 0) myFx.left -= dt;
@@ -374,7 +377,7 @@ function tick(now: number) {
   // antes de arrancar el rodillo ya esta en modo potencia (con una carga minima): al empezar no hay cambio de modo, que costaba 1-2 s
   let target = phase === 'running' ? (erg ?? gearTarget) : phase === 'ready' || phase === 'countdown' ? 20 : null;
   if (target !== null && erg === null && resp.slewWps > 0) { // modo suave: la resistencia sube y baja con rampa
-    if (slewed === null) slewed = target; else slewed += Math.max(-resp.slewWps * dt, Math.min(resp.slewWps * dt, target - slewed));
+    if (slewed === null) slewed = target; else slewed += Math.max(-resp.slewWps * 5 * dt, Math.min(resp.slewWps * dt, target - slewed)); // sube con rampa, pero la carga se quita rapido
     target = slewed;
   } else slewed = null;
   trainer.setTargetPower(target);
