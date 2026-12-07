@@ -62,8 +62,9 @@ bind(trainer);
 let toastTimer = 0;
 function toast(text: string, ms = 4000) { const t = $('toast'); t.textContent = text; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = window.setTimeout(() => t.classList.remove('show'), ms); }
 
+let virtGears = false; // true si usas marchas virtuales (Zwift Click o teclado); si no, las marchas son las fisicas de tu rodillo
 function shift(dir: 1 | -1) {
-  const before = drive.gear; drive.shift(dir);
+  const before = drive.gear; drive.shift(dir); if (drive.gear !== before) virtGears = true;
   if (screen === 'ride' && drive.gear !== before) toast(`Marcha ${drive.gear}/${drive.count} · ${drive.label}`, 1500);
 }
 
@@ -269,8 +270,9 @@ let lastTel = 0;
 const SIM_REF = 2.6; // relacion (plato/pinon) con la que el rodillo reproduce la fuerza real; es una referencia, no una marcha del juego
 // Relacion fisica real (plato/pinon) de tu rodillo: velocidad de la rueda del rodillo / vueltas de pedal. Se mide sola y se compensa,
 // asi da igual la marcha que lleves puesta: las marchas son solo las virtuales (como con el Zwift Click).
-let rPhys = SIM_REF;
+let rPhys = SIM_REF, trainerV = 0;
 function physSample(speedMs: number, cad: number) {
+  trainerV = speedMs;
   if (speedMs < 1.5 || cad < 45) return;
   const r = speedMs / ((cad / 60) * 2.1); if (r < 1 || r > 7) return;
   rPhys += (r - rPhys) * 0.02;
@@ -389,7 +391,8 @@ function tick(now: number) {
   if (simGear) {
     const m = rider.massKg + BIKE_KG, th = Math.atan(smoothGrade), va = speed + wind;
     const fWheel = cfg.massKg * G * Math.sin(th) + cfg.crr * cfg.massKg * G * Math.cos(th) + 0.5 * (cfg.rho ?? 1.225) * cfg.cda * va * Math.abs(va);
-    const vt = (cadence / 60) * rPhys * 2.1, ft = fWheel * (drive.ratio / rPhys) * simScale;
+    const virt = !!click || virtGears; // con Click/teclado: marchas virtuales (la fisica se compensa); sin ellos: manda tu marcha fisica
+    const vt = virt || trainerV < 1 ? (cadence / 60) * rPhys * 2.1 : trainerV, ft = fWheel * (virt ? drive.ratio / rPhys : 1) * simScale;
     const x = (ft - 0.004 * m * G - 0.2 * vt * vt) / (m * G), raw = Math.tan(Math.asin(Math.max(-0.3, Math.min(0.45, x))));
     const tc = RESPONSES[app.response].gradeTc; simSmooth += (raw - simSmooth) * (tc > 0 ? Math.min(1, dt / tc) : 1); gEff = simSmooth;
   } else simSmooth = 0;
@@ -472,7 +475,7 @@ function tick(now: number) {
   if (turbo.extraLeft > 0) fx.push({ t: `VIENTO DE COLA ${Math.ceil(turbo.extraLeft)}S`, c: 'good' });
   if (ghost && phase !== 'done') { const gd = ghostAt(ghost, elapsed, course.length), s = Math.round((gd - distance) / Math.max(speed, 3)); fx.push({ t: `FANTASMA ${s > 0 ? '+' : s < 0 ? '-' : ''}${Math.abs(s)}S`, c: s > 0 ? 'bad' : 'good' }); }
   if (app.routeId === 'lab.gpx' && phase !== 'done') {
-    fx.push({ t: 'LAB · SIMULACION', c: 'on' }); fx.push({ t: `ESCALA ${simScale.toFixed(2)} ( [ ] ) · RODILLO ${rPhys.toFixed(2)}` });
+    fx.push({ t: 'LAB · SIMULACION', c: 'on' }); fx.push({ t: `ESCALA ${simScale.toFixed(2)} ( [ ] ) · RODILLO ${rPhys.toFixed(2)} · ${click || virtGears ? 'MARCHAS VIRTUALES' : 'MARCHAS FISICAS'}` });
     fx.push({ t: `PEDAL ${Math.round(power)} W · TEORICO ${Math.round(powerRequired(speed, smoothGrade, cfg, wind))} W` });
   }
   updateFx(screen === 'ride' ? fx : []);
