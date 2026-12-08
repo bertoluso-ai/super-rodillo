@@ -398,7 +398,7 @@ function tick(now: number) {
     const vk = virt ? Math.min(30, drive.speedAt(cadence)) : trainerV > 1 ? trainerV : speed;
     const m = rider.massKg + BIKE_KG, th = Math.atan(smoothGrade), va = vk + wind;
     const fWheel = cfg.massKg * G * Math.sin(th) + cfg.crr * cfg.massKg * G * Math.cos(th) + 0.5 * (cfg.rho ?? 1.225) * cfg.cda * va * Math.abs(va);
-    const vt = virt || trainerV < 1 ? (cadence / 60) * rPhys * 2.1 : trainerV, ft = fWheel * (virt ? drive.ratio / rPhys : 1) * simScale;
+    const ft = fWheel * (virt ? drive.ratio / rPhys : 1) * simScale;
     // P* solo informativa (telemetria); antes habia un lazo lento de ajuste: la potencia que una bici de verdad necesitaria a esa velocidad (P*) frente a la que medimos. Corrige lo que no sabemos
     // del rodillo (su masa interna, su volante, la marcha fisica) sin que se note en el pedaleo: constante de tiempo de unos 5 s.
     pStar = fWheel * vk * simScale; pSm += (power - pSm) * Math.min(1, dt / 1.5);
