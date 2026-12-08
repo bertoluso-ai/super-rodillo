@@ -402,7 +402,7 @@ function tick(now: number) {
     // del rodillo (su masa interna, su volante, la marcha fisica) sin que se note en el pedaleo: constante de tiempo de unos 5 s.
     pStar = fWheel * vk * simScale; pSm += (power - pSm) * Math.min(1, dt / 1.5);
     if (phase === 'running' && cadence > 40 && vt > 3) simTrim = Math.max(-0.05, Math.min(0.05, simTrim + ((pStar - pSm) / vt / (m * G)) * Math.min(1, dt / 5)));
-    const x = (ft - 0.004 * m * G - 0.2 * vt * vt) / (m * G) + simTrim, raw = Math.tan(Math.asin(Math.max(-0.3, Math.min(0.45, x))));
+    const x = ft / (m * G) + simTrim, raw = Math.tan(Math.asin(Math.max(-0.3, Math.min(0.45, x))));
     const tc = RESPONSES[app.response].gradeTc; simSmooth += (raw - simSmooth) * (tc > 0 ? Math.min(1, dt / tc) : 1); gEff = simSmooth;
   } else { simSmooth = 0; simTrim = 0; pStar = 0; }
   if (phase === 'running') {

@@ -127,7 +127,7 @@ export class FtmsTrainer implements Trainer {
     if (now - this.lastSimAt < 150 || (this.lastTarget === null && Math.abs(g - this.lastGrade) < 0.003)) return;
     this.lastSimAt = now; this.lastTarget = null; this.lastGrade = g;
     const b = new DataView(new ArrayBuffer(7));
-    b.setUint8(0, 0x11); b.setInt16(1, 0, true); b.setInt16(3, Math.round(g * 10000), true); b.setUint8(5, 40); b.setUint8(6, 20);
+    b.setUint8(0, 0x11); b.setInt16(1, 0, true); b.setInt16(3, Math.round(g * 10000), true); b.setUint8(5, 0); b.setUint8(6, 0); // sin rodadura ni aire propios: el rodillo aplica solo m·g·pendiente; el resto (rodadura, aire, marcha) lo calcula el juego
     this.write(b);
   }
   setTargetPower(watts: number | null) {

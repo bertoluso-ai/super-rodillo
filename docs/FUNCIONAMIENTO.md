@@ -325,3 +325,6 @@ Se **eliminó** el modo «POTENCIA» (marchas virtuales con objetivo de potencia
 ### 19.1 Marchas virtuales o fisicas (ambas valen)
 - Con Zwift Click conectado (o tras cambiar de marcha con teclado) las marchas son virtuales: la pendiente efectiva escala con `drive.ratio / rPhys`, y la marcha fisica del rodillo se compensa (rPhys = velocidad del rodillo / vueltas de pedal, medida por FTMS).
 - Sin Click ni cambios virtuales, mandan las marchas fisicas del rodillo: se envia la pendiente efectiva sin escalar (terreno, viento, rebufo) y el rodillo aplica su propia relacion fisica; el termino aerodinamico/rodadura propio del rodillo se descuenta con su velocidad real medida.
+
+### 19.2 Simulacion simplificada (sin resistencia propia del rodillo)
+Se manda al rodillo Crr = 0 y Cw = 0: el aplica solo m·g·pendiente. El juego calcula toda la fuerza (rodadura, aire, viento, rebufo, pendiente) a la velocidad que fijan cadencia y marcha (vk), la escala por `relacion/rPhys` y la convierte en pendiente: `x = F_rueda(vk)·(relacion/rPhys)·escala/(m·g) + ajuste`. El ajuste lento (±5 %, ~5 s) iguala la potencia medida a P* = F_rueda(vk)·vk·escala. Ya no hay resta del termino aerodinamico del rodillo.
