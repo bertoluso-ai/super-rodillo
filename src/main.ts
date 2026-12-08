@@ -4,13 +4,14 @@ import { G, stepSpeed, powerRequired, draftFactor, draftAt, airDensity, BIKE_KG 
 import { loadProfile, saveProfile } from './profile';
 import { getRider } from './riders';
 import { Recorder } from './recorder';
-import { buildWorkout, stepAt, type Workout } from './workouts';
+import { stepAt, type Workout } from './workouts';
+import { activeWorkout } from './workoutfile';
 import { elevation, altitude, gradeAt, getCourse, geoAt } from './course';
 import { Drivetrain } from './gears';
 import { ZwiftClick } from './zwiftclick';
 import { HeartRateMonitor } from './hrm';
 import { FtmsTrainer, KeyboardTrainer, type Trainer } from './trainer';
-import { app, specOf, isRace } from './state';
+import { app, isRace } from './state';
 import { makeBots, pickBotIds, stepBot, type Bot } from './bots';
 import { buildCheckpoints, BONUS_S, makeWind, seeded, loadGhost, saveGhost, ghostAt, CUP_WORLDS, cupRoute, getCup, cupDone, cupTable, recordCupRace, type Checkpoint, type Ghost, type Cup } from './race';
 import { RESPONSES } from './response';
@@ -109,7 +110,7 @@ function resetSession() {
 }
 function currentWorkout(): Workout | null {
   if (app.mode !== 'workout') return null;
-  return buildWorkout(specOf());
+  return activeWorkout();
 }
 const online = () => app.mode === 'online';
 function startRide(cdSec = 3) {

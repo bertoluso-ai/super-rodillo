@@ -328,3 +328,6 @@ Se **eliminó** el modo «POTENCIA» (marchas virtuales con objetivo de potencia
 
 ### 19.2 Simulacion simplificada (sin resistencia propia del rodillo)
 Se manda al rodillo Crr = 0 y Cw = 0: el aplica solo m·g·pendiente. El juego calcula toda la fuerza (rodadura, aire, viento, rebufo, pendiente) a la velocidad que fijan cadencia y marcha (vk), la escala por `relacion/rPhys` y la convierte en pendiente: `x = F_rueda(vk)·(relacion/rPhys)·escala/(m·g) + ajuste`. El ajuste lento (±5 %, ~5 s) iguala la potencia medida a P* = F_rueda(vk)·vk·escala. Ya no hay resta del termino aerodinamico del rodillo.
+
+### 19.3 Entrenos propios desde fichero
+En ENTRENO, fila ORIGEN: ZONAS (generado) o FICHERO (cargar con CARGAR…). Formatos: Zwift `.zwo` (Warmup, Cooldown, Ramp, SteadyState, IntervalsT, FreeRide, MaxEffort), `.mrc` (% del FTP) y `.erg` (vatios, se convierten con el FTP del perfil al cargar). Se guarda en localStorage (`rodillo.wofile`). Se ejecuta como cualquier entreno: ERG puro por pasos. Limites: 600 pasos, 8 h.

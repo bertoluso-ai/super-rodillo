@@ -1,8 +1,9 @@
 // Menus: pantalla de titulo (conexiones) y seleccion (corredor, mundo, rutina). Estilo 16 bits.
-import { app, saveApp, specOf, isRace, type RaceOpts } from './state';
+import { app, saveApp, isRace, type RaceOpts } from './state';
 import { RIDERS, getRider } from './riders';
 import { riderPortrait, riderSprite } from './sprites';
-import { ZONES, SERIES_MIN, TOTAL_MIN, REST_MIN, pctAt, buildWorkout, stepAt, type ZoneId } from './workouts';
+import { ZONES, SERIES_MIN, TOTAL_MIN, REST_MIN, pctAt, stepAt, type ZoneId } from './workouts';
+import { activeWorkout, customWorkout, parseWorkoutFile, setCustomWorkout } from './workoutfile';
 import { ZONE_COLORS, zoneOf } from './zones';
 import { catalog, applyRoute, setCustomGpx, routeProfile } from './routes';
 import { fmtTime } from './hud';
@@ -256,6 +257,10 @@ function renderRoutine() {
   box.appendChild(chipRow('', [{ t: 'LIBRE', on: app.mode === 'free', f: mode('free') }, { t: 'ENTRENO', on: app.mode === 'workout', f: mode('workout') }, { t: 'CARRERA', on: app.mode === 'race', f: mode('race') }, { t: 'COPA', on: app.mode === 'cup', f: mode('cup') }, { t: 'ONLINE', on: app.mode === 'online', f: mode('online') }]));
   if (app.mode === 'online') renderOnlinePanel(box);
   if (app.mode === 'workout') {
+    const cw = customWorkout();
+    box.appendChild(chipRow('ORIGEN', [{ t: 'ZONAS', on: !app.wfile, f: () => { app.wfile = false; } }, { t: cw ? `FICHERO · ${cw.name.toUpperCase().slice(0, 14)}` : 'FICHERO', on: app.wfile && !!cw, f: () => { if (cw) app.wfile = true; else $('file-wo').click(); } }, { t: 'CARGAR…', on: false, f: () => $('file-wo').click() }]));
+  }
+  if (app.mode === 'workout' && !app.wfile) {
     const zrow = chipRow('ZONA', (Object.keys(ZONES) as ZoneId[]).map((z) => ({ t: ZONES[z].short, on: app.zone === z, f: () => { app.zone = z; } }))); // el nivel va en la misma fila
     box.appendChild(chipRow('SERIE', SERIES_MIN.map((m) => ({ t: `${m}'`, on: app.seriesMin === m, f: () => { app.seriesMin = m; } }))));
     box.appendChild(chipRow('DESC.', REST_MIN.map((m) => ({ t: m ? `${m}'` : 'AUTO', on: app.restMin === m, f: () => { app.restMin = m; } }))));
@@ -281,7 +286,7 @@ function renderRoutine() {
 }
 /** Vista previa del entrenamiento: potencia objetivo por zona a lo largo del tiempo (linea blanca = tu FTP). */
 function drawWorkoutPreview(g: CanvasRenderingContext2D, W: number, H: number) {
-  const wo = buildWorkout(specOf()), top = 1.3, usable = H - 4;
+  const wo = activeWorkout(), top = 1.3, usable = H - 4;
   g.clearRect(0, 0, W, H); g.fillStyle = '#0b0b1c'; g.fillRect(0, 0, W, H);
   for (let x = 0; x < W; x++) {
     const st = stepAt(wo, ((x + 0.5) / W) * wo.totalS), pct = st ? st.pct : 0.4, hgt = Math.max(1, Math.round((pct / top) * usable));
@@ -381,8 +386,8 @@ function renderInfo() {
   drawProfile();
   const ftp = H.profile.ftp; let work = 'RODADA LIBRE: PEDALEA A TU RITMO';
   if (app.mode === 'workout') {
-    const w = buildWorkout(specOf()), z = ZONES[app.zone];
-    work = `${w.name.toUpperCase()}\n${Math.round(pctAt(app.zone, app.pos) * ftp)} W (${Math.round(z.lo * ftp)}-${Math.round(z.hi * ftp)}) · ${fmtTime(w.totalS)}`;
+    const w = activeWorkout(), z = ZONES[app.zone];
+    work = app.wfile && customWorkout() ? `${w.name.toUpperCase()}\nFICHERO · ${w.steps.length} PASOS · ${fmtTime(w.totalS)}` : `${w.name.toUpperCase()}\n${Math.round(pctAt(app.zone, app.pos) * ftp)} W (${Math.round(z.lo * ftp)}-${Math.round(z.hi * ftp)}) · ${fmtTime(w.totalS)}`;
   } else if (app.mode === 'cup') {
     const c = getCup(app.cupId);
     work = c ? (cupDone(c) ? `COPA ${c.km} KM COMPLETADA` : `COPA ${c.km} KM · CARRERA ${c.results.length + 1}/4: ${CUP_WORLDS[c.results.length]}\nRIVALES ~${c.rivalPct}% DE TU FTP`) : 'COPA: 4 CARRERAS, UNA POR MUNDO\nCREA UNA O ELIGE UNA EMPEZADA';
@@ -412,6 +417,12 @@ export async function initMenu(hooks: MenuHooks) {
     const f = (ev.target as HTMLInputElement).files?.[0]; if (!f) return;
     try { setCustomGpx(await f.text(), f.name); saveApp(); routeInfo = await applyRoute(); } catch (e) { routeInfo = 'GPX: ' + (e as Error).message; }
     (ev.target as HTMLInputElement).value = ''; renderLevels(); renderInfo();
+  });
+  $('file-wo').addEventListener('change', async (ev) => {
+    const f = (ev.target as HTMLInputElement).files?.[0]; if (!f) return;
+    try { const w = parseWorkoutFile(await f.text(), f.name, H.profile.ftp); setCustomWorkout(w); app.wfile = true; saveApp(); routeInfo = `ENTRENO: ${w.name.toUpperCase()} · ${w.steps.length} PASOS`; }
+    catch (e) { routeInfo = 'ENTRENO: ' + (e as Error).message.toUpperCase(); }
+    (ev.target as HTMLInputElement).value = ''; renderRoutine(); renderInfo();
   });
   window.addEventListener('keydown', (e) => {
     if (e.target instanceof HTMLInputElement) return;
