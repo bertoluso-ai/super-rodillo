@@ -399,10 +399,10 @@ function tick(now: number) {
     const m = rider.massKg + BIKE_KG, th = Math.atan(smoothGrade), va = vk + wind;
     const fWheel = cfg.massKg * G * Math.sin(th) + cfg.crr * cfg.massKg * G * Math.cos(th) + 0.5 * (cfg.rho ?? 1.225) * cfg.cda * va * Math.abs(va);
     const vt = virt || trainerV < 1 ? (cadence / 60) * rPhys * 2.1 : trainerV, ft = fWheel * (virt ? drive.ratio / rPhys : 1) * simScale;
-    // Lazo lento de ajuste: la potencia que una bici de verdad necesitaria a esa velocidad (P*) frente a la que medimos. Corrige lo que no sabemos
+    // P* solo informativa (telemetria); antes habia un lazo lento de ajuste: la potencia que una bici de verdad necesitaria a esa velocidad (P*) frente a la que medimos. Corrige lo que no sabemos
     // del rodillo (su masa interna, su volante, la marcha fisica) sin que se note en el pedaleo: constante de tiempo de unos 5 s.
     pStar = fWheel * vk * simScale; pSm += (power - pSm) * Math.min(1, dt / 1.5);
-    if (phase === 'running' && cadence > 40 && vt > 3) simTrim = Math.max(-0.05, Math.min(0.05, simTrim + ((pStar - pSm) / vt / (m * G)) * Math.min(1, dt / 5)));
+    // (el ajuste lento esta DESACTIVADO: al acelerar o esprintar la potencia medida supera a P* por la inercia, el lazo quitaba resistencia y la dejaba a cero)
     const x = ft / (m * G) + simTrim, raw = Math.tan(Math.asin(Math.max(-0.3, Math.min(0.45, x))));
     const tc = RESPONSES[app.response].gradeTc; simSmooth += (raw - simSmooth) * (tc > 0 ? Math.min(1, dt / tc) : 1); gEff = simSmooth;
   } else { simSmooth = 0; simTrim = 0; pStar = 0; }
