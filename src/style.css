@@ -243,3 +243,6 @@ small { font-size: .6rem; }
 .row4 .sub { font-size: .45rem; color: #99a; margin-top: -.05rem; }
 
 .row4.r2 { margin-top: .45rem; } .row4.r2 b { font-size: .65rem; color: #ccd; } .row4.r2 small { font-size: .5rem; }
+
+.mm-run { font-size: .55rem; padding-bottom: .1rem; } .mm-run b { font-weight: normal; font-size: .7rem; color: var(--yellow); }
+.mm-run + .mm-foot { padding-top: .1rem; color: #99a; }
