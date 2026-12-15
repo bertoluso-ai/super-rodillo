@@ -136,6 +136,8 @@ export class Scenery {
   onActor: ((k: ActorKind) => void) | null = null;
   /** Desvio lateral (m) que debe hacer el ciclista para esquivar a un perro que cruza (0 = ninguno). */
   dodgeTarget = 0;
+  /** Aviso al acercarte a una valla publicitaria (indice del anuncio). */
+  onBoard: ((adIndex: number) => void) | null = null; private boardSaid = -999;
   setTraffic(on: boolean) { this.trafficOn = on; if (!on) this.clearActors(); this.nextSpawn = 20; this.lastT = -1; }
   /** Lo interesante que se ve ahora delante de la camara (para elegir las fotos): publico, carteles, trafico, pueblos y pancartas. */
   interest(distance: number): number {
@@ -212,8 +214,8 @@ export class Scenery {
     // carteles publicitarios (uno por anuncio, reciclados)
     ADS.forEach((ad) => {
       const front = new THREE.MeshBasicMaterial({ map: adTexture(ad) }), side = new THREE.MeshLambertMaterial({ color: 0x444444 });
-      const board = new THREE.Mesh(new THREE.BoxGeometry(10, 3.1, 0.15), [side, side, side, side, front, side]); board.position.y = 4.1;
-      const post = new THREE.BoxGeometry(0.25, 4.2, 0.25), pm = new THREE.Mesh(post, side), pm2 = new THREE.Mesh(post, side); pm.position.set(-4, 2.1, 0); pm2.position.set(4, 2.1, 0);
+      const board = new THREE.Mesh(new THREE.BoxGeometry(7.6, 1.9, 0.15), [side, side, side, side, front, side]); board.position.y = 1.3; // valla baja: queda por debajo del horizonte y no la tapan los paneles del HUD
+      const post = new THREE.BoxGeometry(0.25, 1.2, 0.25), pm = new THREE.Mesh(post, side), pm2 = new THREE.Mesh(post, side); pm.position.set(-3.4, 0.6, 0); pm2.position.set(3.4, 0.6, 0);
       const g = new THREE.Group(); g.add(board, pm, pm2); g.visible = false; add(g); this.boards.push(g);
     });
     // chevrones de curva (giro a izquierda / derecha) y su poste
@@ -310,7 +312,8 @@ export class Scenery {
       const g = this.boards[((kk % ADS.length) + ADS.length) % ADS.length], d = kk * 450 + 110 + hash(kk, 40) * 120; if (d < distance - 20 || d > distance + 420) continue;
       if (townAt(d) || townAt(d - 30) || townAt(d + 30)) continue; // en los pueblos chocarian con las casas
       // siempre a la derecha: los paneles del HUD tapan el lado izquierdo; algo girados hacia la carretera para leerlos de lejos
-      g.visible = true; g.position.set(vx(d) + 12.5, vy(d), -d); g.rotation.set(0, this.yaw(d) - 0.3, 0);
+      g.visible = true; g.position.set(vx(d) + 10.5, vy(d), -d);
+      if (this.boardSaid !== kk && d - distance < 48 && d - distance > 8) { this.boardSaid = kk; this.onBoard?.(((kk % ADS.length) + ADS.length) % ADS.length); } g.rotation.set(0, this.yaw(d) - 0.3, 0);
     }
     if (this.gate && this.gateAt) { const d = this.gateAt.d; this.gate.g.visible = d > distance - 8; this.gate.g.position.set(vx(d), vy(d), -d); this.gate.g.rotation.set(0, this.yaw(d), 0); }
     // ---- pancartas ----

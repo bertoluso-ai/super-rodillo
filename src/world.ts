@@ -128,6 +128,7 @@ export class World {
   }
   /** Trafico y fauna de la carretera (perros, descapotables, motos, ciclistas). */
   setTraffic(on: boolean, cb?: (k: ActorKind) => void) { this.scenery.setTraffic(on); this.scenery.onActor = cb ?? null; }
+  setBoardCb(cb: ((adIndex: number) => void) | null) { this.scenery.onBoard = cb; }
   /** Cuanto hay de fotografiable ahora mismo en pantalla (0 = nada). */
   interest(distance: number) { return this.scenery.interest(distance); }
   /** Pancarta de cambio de intervalo (null = ninguna): alpha 0..1 la difumina. */

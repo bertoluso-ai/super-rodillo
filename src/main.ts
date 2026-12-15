@@ -41,8 +41,22 @@ let screen: 'menu' | 'ride' = 'menu', phase: Phase = 'ready';
 const fit = () => { const u = Math.min(window.innerWidth / 320, window.innerHeight / 240); document.documentElement.style.fontSize = `${u * 8}px`; };
 window.addEventListener('resize', fit); fit();
 let workout: Workout | null = null, wTime = 0;
-const coach = new Coach(), hrHist: number[] = []; let coachHide = 0, demoHr = 70;
+const coach = new Coach(), hrHist: number[] = []; let coachHide = 0, demoHr = 70, adCount = 0;
+const QUIPS: string[][] = [
+  ['¡Me fumaba un trujas ahora mismo!', 'Un trujas y a la sombra, qué vida.'], // cigarros pulmon
+  ['Me pimplaba una birra, qué quieres que te diga.', '¡Una birra bien fría y me quedo a vivir!'], // cerveza
+  ['Ese tabaco huele a descanso... Qué malo es el vicio.', 'Me fumaba uno, pero luego no subo la cuesta.'], // humero
+  ['Me apetece un roncico.', 'Un roncico y a tocar el pito de la bici.'], // ron
+  ['Un tintorro con el bocata, ya.', 'Esa uva me llama por mi nombre.'], // vino
+  ['Un chupito del abuelo y subo el puerto.', 'Eso cura la pájara, y lo sabe todo el mundo.'], // licor
+];
 paintCoachFace($('coach-face') as HTMLCanvasElement);
+/** Burbuja del entrenador (cara de gorra) o de tu propio ciclista. */
+function say(text: string, who: 'coach' | 'rider', ms = 7000) {
+  const f = $('coach-face') as HTMLCanvasElement;
+  if (who === 'rider') { const g = f.getContext('2d')!; g.clearRect(0, 0, 16, 16); g.imageSmoothingEnabled = false; g.drawImage(riderPortrait(getRider(rider.rider)), 4, 3, 24, 24, 0, 0, 16, 16); } else paintCoachFace(f);
+  $('coach-txt').textContent = text; $('coach').hidden = false; coachHide = performance.now() + ms;
+}
 let effSpeed = 0;
 let bots: Bot[] = [], raceLen = 0, raceOn = false, finalRank = 0;
 let cup: Cup | null = null, cdLeft = 0, goUntil = 0, drafting = 0, rain = false, isRecord = false;
@@ -147,6 +161,7 @@ function startRide(cdSec = 3) {
   const defs = bots.map((b) => b.def); if (ghost) defs.push(getRider(rider.rider));
   world.setBots(defs, ghost ? defs.length - 1 : -1); world.setItems(items); world.setMarks([...checkpoints.map((c) => ({ d: c.d, label: c.label })), ...(isFinite(len) && !workout ? [{ d: raceOn ? raceLen : len, label: 'META', finish: true }] : [])]); world.setRain(rain); $('rain').hidden = !rain;
   world.setTraffic(!!workout, (k) => toast(TRAFFIC_MSG[k], 2800));
+  world.setBoardCb((i) => { if (phase === 'running' && ++adCount % 2 === 1 && $('coach').hidden) { const q = QUIPS[i] ?? []; if (q.length) say(q[Math.floor(Math.random() * q.length)], 'rider', 6000); } }); // una de cada dos vallas, con la cara de tu ciclista
   if (raceOn) { phase = 'countdown'; cdLeft = cdSec; sfx('beep'); if (checkpoints.length) toast('HOY: ' + checkpoints.map((c) => `${c.kind === 'kom' ? 'MONTAÑA' : 'META VOLANTE'} KM ${(c.d / 1000).toFixed(1)}`).join(' · ') + ` · BONIF. ${BONUS_S.join('/')} S`, 7000); }
   $('summary').hidden = true; $('b-pause').textContent = 'PAUSA';
 }
@@ -524,7 +539,7 @@ function tick(now: number) {
   });
   if (phase === 'running' && workout && st) {
     const m = coach.update({ workout, wTime, index: st.index, cadence, power, target: st.pct * rider.ftp, hr: hrNow, ftp: rider.ftp });
-    if (m) { $('coach-txt').textContent = m; $('coach').hidden = false; coachHide = now + 11000; sfx('click'); }
+    if (m) { say(m, 'coach', 11000); sfx('click'); }
   }
   if (!$('coach').hidden && now > coachHide) $('coach').hidden = true;
   const cpb = $('cpbar'), nextCp = raceOn && phase === 'running' ? checkpoints.find((c) => c.d > distance && c.d - distance < 1500) : undefined;
