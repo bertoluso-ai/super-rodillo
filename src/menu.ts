@@ -271,7 +271,7 @@ function renderRoutine() {
     const mk = (t: string, f: () => void) => { const b = document.createElement('button'); b.className = 'chip'; b.textContent = t; b.onclick = () => { f(); saveApp(); renderRoutine(); renderInfo(); }; return b; };
     const bar = document.createElement('div'); bar.className = 'lvbar'; bar.title = 'nivel dentro de la zona: abajo = limite bajo, arriba = limite alto'; const fill = document.createElement('div'); fill.style.width = `${app.pos * 100}%`; bar.appendChild(fill);
     zrow.append(mk('-', step(-0.1)), bar, mk('+', step(0.1)));
-    box.insertBefore(zrow, box.children[1] ?? null);
+    box.insertBefore(zrow, box.children[2] ?? null); // ORIGEN (ZONAS / FICHERO) va justo debajo de los modos
   }
   if (app.mode === 'free') { // fantasma: tu mejor marca en esta ruta, elegible tambien fuera de carrera
     const g = loadGhost(app.routeId), rec = g ? fmtTime(g.time) : 'SIN MARCA';
