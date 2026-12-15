@@ -136,7 +136,7 @@ function renderRank() {
   const sel = $('rk-sel'); sel.replaceChildren();
   const row = (label: string, opts: { t: string; on: boolean; f: () => void }[]) => {
     const r = document.createElement('div'); r.className = 'crow'; const l = document.createElement('i'); l.textContent = label; r.appendChild(l);
-    opts.forEach((o) => { const b = document.createElement('button'); b.className = 'chip' + (o.on ? ' sel' : ''); b.textContent = o.t; b.onclick = () => { o.f(); renderRank(); }; r.appendChild(b); }); sel.appendChild(r);
+    opts.forEach((o) => { const b = document.createElement('button'); b.className = 'chip' + (o.on ? ' sel' : '') + (label && o.t.length > 3 ? ' long' : ''); b.textContent = o.t; b.onclick = () => { o.f(); renderRank(); }; r.appendChild(b); }); sel.appendChild(r);
   };
   row('MUNDO', RK_NAMES.map((n, i) => ({ t: n, on: rk.w === i, f: () => { rk.w = i; } })));
   row('KM', [20, 30, 40, 50].map((k) => ({ t: `${k} KM`, on: rk.km === k, f: () => { rk.km = k; } })));
@@ -196,7 +196,7 @@ function renderLevels() {
 function chipRow(label: string, opts: { t: string; on: boolean; f: () => void }[]) {
   const row = document.createElement('div'); row.className = 'crow' + (label ? '' : ' full');
   if (label) { const l = document.createElement('i'); l.textContent = label; row.appendChild(l); }
-  opts.forEach((o) => { const b = document.createElement('button'); b.className = 'chip' + (o.on ? ' sel' : ''); b.textContent = o.t; b.onclick = () => { o.f(); saveApp(); renderRoutine(); renderInfo(); }; row.appendChild(b); });
+  opts.forEach((o) => { const b = document.createElement('button'); b.className = 'chip' + (o.on ? ' sel' : '') + (label && o.t.length > 3 ? ' long' : ''); b.textContent = o.t; b.onclick = () => { o.f(); saveApp(); renderRoutine(); renderInfo(); }; row.appendChild(b); });
   return row;
 }
 // =================== CARRERA EN VIVO (SALAS) ===================
@@ -266,7 +266,7 @@ function renderRoutine() {
     box.appendChild(chipRow('SERIE', SERIES_MIN.map((m) => ({ t: `${m}'`, on: app.seriesMin === m, f: () => { app.seriesMin = m; } }))));
     box.appendChild(chipRow('DESC.', REST_MIN.filter((m) => m > 0).map((m) => ({ t: `${m}'`, on: app.restMin === m, f: () => { app.restMin = m; } }))));
     box.appendChild(chipRow('RECUP.', REST_PCT.map((c) => ({ t: `${Math.round(c * 100)}%`, on: (app.restPct || 0.5) === c, f: () => { app.restPct = c; } }))));
-    box.appendChild(chipRow('TOTAL', TOTAL_MIN.map((m) => ({ t: m < 60 ? `${m}'` : m % 60 === 0 ? `${m / 60}H` : `${Math.floor(m / 60)}H${m % 60}`, on: app.totalMin === m, f: () => { app.totalMin = m; } }))));
+    box.appendChild(chipRow('TOTAL', TOTAL_MIN.map((m) => ({ t: m < 60 ? `${m}'` : `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`, on: app.totalMin === m, f: () => { app.totalMin = m; } }))));
     const step = (d: number) => () => { app.pos = Math.max(0, Math.min(1, Math.round((app.pos + d) * 100) / 100)); };
     const mk = (t: string, f: () => void) => { const b = document.createElement('button'); b.className = 'chip'; b.textContent = t; b.onclick = () => { f(); saveApp(); renderRoutine(); renderInfo(); }; return b; };
     const bar = document.createElement('div'); bar.className = 'lvbar'; bar.title = 'nivel dentro de la zona: abajo = limite bajo, arriba = limite alto'; const fill = document.createElement('div'); fill.style.width = `${app.pos * 100}%`; bar.appendChild(fill);

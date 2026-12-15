@@ -229,3 +229,5 @@ small { font-size: .6rem; }
 #routine .crow > i { width: 3.4rem; }
 #sel-info { line-height: 1.4; margin-top: .35rem; }
 #sel-right > #sel-prof { height: 4.5rem; }
+
+.crow:not(.full) .chip.long { font-size: .42rem; padding-left: .1rem; padding-right: .1rem; }
