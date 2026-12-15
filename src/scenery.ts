@@ -121,6 +121,17 @@ export class Scenery {
   /** Desvio lateral (m) que debe hacer el ciclista para esquivar a un perro que cruza (0 = ninguno). */
   dodgeTarget = 0;
   setTraffic(on: boolean) { this.trafficOn = on; if (!on) this.clearActors(); this.nextSpawn = 20; this.lastT = -1; }
+  /** Lo interesante que se ve ahora delante de la camara (para elegir las fotos): publico, carteles, trafico, pueblos y pancartas. */
+  interest(distance: number): number {
+    let v = 0;
+    for (const g of this.boards) if (g.visible) { const gap = -g.position.z - distance; if (gap > 12 && gap < 45) { v += 2; break; } }
+    for (const a of this.actors) { const gap = a.d - distance; if (a.kind === 'dog' ? gap > 0 && gap < 35 && a.said : gap > -14 && gap < 18) { v += 3; break; } }
+    const dc = distance + 25, c = Math.floor(dc / CELL) * CELL + CELL / 2; let lvl = 0.1 + hash(Math.floor(dc / CELL), 5) * 0.22; if (gradeAt(c) > 0.05) lvl += 0.4; if (townAt(c)) lvl += 0.3;
+    for (const mk of this.marks) if (Math.abs(mk.d - c) < 130) lvl += mk.finish ? 0.9 : 0.6;
+    if (lvl > 0.6) v += 1.5; if (townAt(distance + 20)) v += 1;
+    for (const mk of this.marks) { const gap = mk.d - distance; if (gap > 10 && gap < 50) v += 2.5; }
+    return v;
+  }
   private clearActors() { for (const a of this.actors) this.scene.remove(a.mesh); this.actors.length = 0; }
   private spawn(distance: number) {
     const r = Math.random(), kind: ActorKind = r < 0.4 ? 'dog' : r < 0.62 ? 'convertible' : r < 0.82 ? 'moto' : 'cyclists';
