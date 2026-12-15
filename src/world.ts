@@ -130,6 +130,8 @@ export class World {
   setTraffic(on: boolean, cb?: (k: ActorKind) => void) { this.scenery.setTraffic(on); this.scenery.onActor = cb ?? null; }
   /** Cuanto hay de fotografiable ahora mismo en pantalla (0 = nada). */
   interest(distance: number) { return this.scenery.interest(distance); }
+  /** Pancarta de cambio de intervalo (null = ninguna): alpha 0..1 la difumina. */
+  setGate(d: number | null, alpha?: number, label?: string, color?: string, finish?: boolean) { this.scenery.setGate(d, alpha, label, color, finish); }
   /** Pancartas de metas volantes y de meta. */
   setMarks(marks: Mark[]) { this.scenery.setMarks(marks); }
   /** Lluvia: cielo y niebla grises y menos luz. */

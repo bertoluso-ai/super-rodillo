@@ -47,7 +47,7 @@ function bannerTexture(label: string, ad: Ad, finish: boolean): THREE.Texture {
   g.fillStyle = ad.bg; g.fillRect(0, 0, w, h);
   if (finish) { for (let i = 0; i < 40; i++) for (let j = 0; j < 2; j++) { g.fillStyle = (i + j) % 2 ? '#fff' : '#111'; g.fillRect(i * 8, j * 6, 8, 6); g.fillRect(i * 8, h - 12 + j * 6, 8, 6); } }
   g.fillStyle = ad.fg; g.textAlign = 'center'; g.textBaseline = 'middle';
-  fit(g, label, w - 20, 13); g.fillText(label, w / 2, 17); fit(g, ad.name + ' - ' + ad.sub, w - 20, 7); g.fillText(ad.name + ' - ' + ad.sub, w / 2, 33);
+  fit(g, label, w - 20, 13); g.fillText(label, w / 2, 17); const sp = 'PATROCINA ' + ad.name; fit(g, sp, w - 20, 8); g.fillText(sp, w / 2, 33);
   return px(new THREE.CanvasTexture(c));
 }
 function signTexture(grade: number, up: boolean): THREE.Texture {
@@ -114,6 +114,22 @@ export class Scenery {
   private tint = new THREE.Color();
 
   private scene: THREE.Scene;
+  // pancarta de cambio de intervalo: aparece difuminada unos segundos antes del cambio y se aclara al acercarte
+  private gate: { g: THREE.Group; mats: THREE.Material[]; front: THREE.MeshBasicMaterial } | null = null; private gateTex = new Map<string, THREE.Texture>();
+  private gateAt: { d: number; alpha: number } | null = null;
+  setGate(d: number | null, alpha = 1, label = '', color = '#c8202a', finish = false) {
+    if (d === null) { this.gateAt = null; if (this.gate) this.gate.g.visible = false; return; }
+    if (!this.gate) {
+      const dark = new THREE.MeshLambertMaterial({ color: 0x555a66, transparent: true }), front = new THREE.MeshBasicMaterial({ transparent: true });
+      const g = new THREE.Group(), banner = new THREE.Mesh(new THREE.BoxGeometry(9.6, 1.5, 0.2), [dark, dark, dark, dark, front, dark]); banner.position.y = 6.2;
+      const post = new THREE.BoxGeometry(0.3, 6.6, 0.3), a = new THREE.Mesh(post, dark), b = new THREE.Mesh(post, dark); a.position.set(-4.7, 3.3, 0); b.position.set(4.7, 3.3, 0);
+      g.add(banner, a, b); g.visible = false; this.scene.add(g); this.gate = { g, mats: [dark, front], front };
+    }
+    const key = `${label}|${color}|${finish}`; let tex = this.gateTex.get(key);
+    if (!tex) { const ad = ADS[Math.abs([...label].reduce((x, ch) => x + ch.charCodeAt(0), 0)) % ADS.length]; tex = bannerTexture(label, { ...ad, bg: color, fg: '#ffffff' }, finish); this.gateTex.set(key, tex); }
+    if (this.gate.front.map !== tex) { this.gate.front.map = tex; this.gate.front.needsUpdate = true; }
+    this.gateAt = { d, alpha: Math.max(0, Math.min(1, alpha)) }; for (const m of this.gate.mats) m.opacity = this.gateAt.alpha;
+  }
   private actors: Actor[] = []; private actorGeos = new Map<ActorKind, THREE.BufferGeometry>(); private actorMat = vmat();
   private trafficOn = false; private nextSpawn = 20; private lastT = -1; private lastD = 0; private spd = 0;
   /** Aviso cuando algo pasa cerca (para el mensaje en pantalla). */
@@ -296,6 +312,7 @@ export class Scenery {
       // siempre a la derecha: los paneles del HUD tapan el lado izquierdo; algo girados hacia la carretera para leerlos de lejos
       g.visible = true; g.position.set(vx(d) + 12.5, vy(d), -d); g.rotation.set(0, this.yaw(d) - 0.3, 0);
     }
+    if (this.gate && this.gateAt) { const d = this.gateAt.d; this.gate.g.visible = d > distance - 8; this.gate.g.position.set(vx(d), vy(d), -d); this.gate.g.rotation.set(0, this.yaw(d), 0); }
     // ---- pancartas ----
     this.gantries.forEach((g, i) => {
       const d = this.marks[i].d, vis = d > distance - 15 && d < distance + 420; g.visible = vis; if (!vis) return;

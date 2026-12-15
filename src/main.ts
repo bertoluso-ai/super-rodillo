@@ -421,6 +421,15 @@ function tick(now: number) {
   else if (phase === 'running' && raceOn && distance >= raceLen) finish('¡Meta!');
   else if (phase === 'running' && !raceOn && distance >= course.length) finish('¡Ruta completada!');
   const erg = phase === 'running' && st ? st.pct * rider.ftp : null;
+  // pancarta de cambio de intervalo: se coloca justo donde estaras cuando acabe el tramo, difuminada al principio
+  if (phase === 'running' && workout && st) {
+    const left = st.step.durationS - st.inStep, nx = workout.steps[st.index + 1];
+    if (left < 12) {
+      const kind = nx?.kind, color = !nx ? '#101018' : kind === 'work' ? '#c8202a' : kind === 'rest' ? '#2f7a4a' : kind === 'cooldown' ? '#1d3a6b' : '#7a5a1f';
+      const label = nx ? `${nx.label.toUpperCase()} · ${Math.round(nx.startPct * rider.ftp)} W` : 'META DEL ENTRENO';
+      world.setGate(distance + Math.max(effSpeed, 1) * left, (12 - left) / 6, label, color, !nx || kind === 'work');
+    } else world.setGate(null);
+  } else world.setGate(null);
 
   // condiciones: viento, lluvia y rebufo (solo en carrera)
   const wind = raceOn ? windFn(distance) : 0, crrMul = rain ? 1.25 : 1;
