@@ -3,30 +3,47 @@ import type { Workout } from './workouts';
 
 export interface CoachCtx { workout: Workout; wTime: number; index: number; cadence: number; power: number; target: number; hr: number; ftp: number; }
 
-type Kind = 'tip' | 'joke' | 'cheer';
-const TIPS = [
-  'Cadencia: entre 85 y 95 rpm cansa menos las piernas. Si ves menos de 70, estás empujando en vez de girar.',
-  'Torque: pedalear a 60 rpm con mucha fuerza fatiga el músculo. Más cadencia y menos fuerza gastan el corazón, no las piernas.',
-  'Relaja los hombros y las manos. Apretar el manillar no da vatios, solo te cansa.',
-  'Respira hondo por la barriga. Los pulmones también se entrenan.',
-  'Bebe un trago ya, aunque no tengas sed. Cuando te das cuenta, vas tarde.',
-  'Pedalea redondo: empuja, arrastra, levanta y pasa el punto muerto. No solo pises hacia abajo.',
-  'Mantén la espalda larga y el core firme. Una pelvis estable es potencia que no se pierde.',
-  'En el rodillo sudas el doble: ventilador a tope y toalla a mano.',
-  'Si el pulso sube a pesar de mantener los vatios, es la deriva cardiaca: normal con calor y tiempo.',
-  'Los intervalos se ganan en la primera mitad de la serie. No arranques por encima del objetivo.',
-  'Mira el cuadro de potencia, no el de pulso: los vatios responden al instante y el corazón tarda en contestar.',
-  'Comer algo de hidratos si pasas de una hora marca la diferencia en las últimas series.',
-];
-const JOKES = [
-  'Dicen que los cigarros pulmón sientan de maravilla tras una rutina con los pulmones abiertos... pero también te los puedes ahorrar.',
-  'El rodillo no tiene cuestas abajo, pero tampoco tiene perros. Es una ventaja.',
-  'Si sudas así, ya has pagado la cerveza de después. La turbia de siempre.',
-  'Tu bici lleva 40 minutos sin avanzar un metro y tú, sin embargo, vas fenomenal.',
-  'Recuerda: nadie se ha arrepentido jamás de un entreno acabado. De los saltados, todos.',
-  'Pedalear sin moverse del sitio: el sueño de un funcionario.',
-  'Un café después y es casi como haber ganado la etapa.',
-  'Esos vatios no se van a mover solos. Bueno, tú tampoco, pero pedalear sí.',
+const MSGS = [
+  'Control antidopaje: hoy vas a dar positivo en sudor. Es legal y huele a victoria.',
+  'Tu único dopaje hoy es el café de antes. Y dos tostadas, que no se diga.',
+  'Si te ofrecen "vitaminas" en el parking, di que no. Si te las ofrece tu abuela, son lentejas: acepta.',
+  'Dicen que el pasaporte biológico lo sabe todo. Tu báscula del baño también y no por eso le haces caso.',
+  'Cero sustancias, cero milagros: vatios por cabezonería. Más lento, pero sin pasar por el juzgado.',
+  'Con EPO sube cualquiera. Tú subes con paciencia, que no necesita receta ni nevera.',
+  'Rodillas apuntando al frente, no a la nevera. Y alineadas con el pie: no están para bailar.',
+  'Manos sueltas en el manillar. Si te duelen las muñecas, estás tocando el piano, no pedaleando.',
+  'Sillín muy alto y las caderas bailan; muy bajo y las rodillas protestan. Busca el punto medio, como en la vida.',
+  'Espalda larga, codos blandos, mirada al frente. Tu fisio te lo agradecerá. Tu cuñado, también.',
+  'Aprieta el culete al pisar: los glúteos son el motor y el resto es decoración.',
+  'Si te duele el cuello, levanta la mirada. En la carretera no hay azulejos que estudiar.',
+  'Pies hacia dentro o hacia fuera: tus rodillas lo saben antes que tú. Revisa las calas y no te hagas el valiente.',
+  'Respira por la barriga, no por los hombros. Los hombros no tienen pulmones, qué cosas.',
+  'Cadencia 90: las piernas respiran. Cadencia 60 a lo bruto: las piernas piden abogado.',
+  'Pedalear a 50 rpm a todo gas no es fuerza, es ganas de lesionarte con estilo.',
+  'El torque es lo que empujas, la cadencia cuántas veces lo haces, y los vatios, el producto. Matemáticas con sudor.',
+  'Pedalea en círculos, no a pisotones: no estás machacando uvas.',
+  'La cadencia ideal depende de ti, de la marcha y del día. O sea, de nada que puedas fingir.',
+  'Un piñón menos y tu rodilla te hará un homenaje. Un piñón de más y harás un papelón.',
+  'Mientras pedaleas, alguien en Internet discute si el pan con tomate lleva ajo. Tú ya has ganado.',
+  'Tu móvil dice que has dado cero pasos. Tu rodilla dice que has hecho doce kilómetros. Me fío de la rodilla.',
+  'Cada kilómetro de rodillo ahorra gasolina y evita multas por exceso de velocidad. Ahorras, hombre.',
+  'Tu reloj lleva rato diciéndote "buen trabajo". Es la única persona que te dice algo bonito hoy.',
+  'Dicen que la inteligencia artificial te quitará el trabajo. Pedalear no, que eso no se delega.',
+  'En Strava todos van a 40 de media. Tú vas a 28 de verdad. Eres un valiente.',
+  'El precio de la luz sube y tus vatios, por fin, también. Con suerte te da para encender la bombilla del salón.',
+  'Tu gemelo digital sudaría igual de mal. Menos mal que no puede permitirse un rodillo.',
+  'Los cigarros Pulmón sientan de maravilla tras una rutina con los pulmones abiertos... pero también te los puedes ahorrar.',
+  'Una cerveza fría al acabar: el isotónico oficial de la Turbia. Pero primero, el último intervalo.',
+  'Después de esto, el bocata de lomo con queso es medicina. Está en todos los manuales, los que nadie ha leído.',
+  'Hoy quemas la tortilla de ayer. Mañana, la de hoy. Es un ciclo y se llama vida.',
+  'Un vino con amigos recupera el espíritu. Los glóbulos rojos son otra historia.',
+  'El rodillo no tiene cuestas abajo, pero tampoco lluvia. Y la ducha está a seis pasos.',
+  'Tu bici lleva un buen rato sin avanzar un metro y tú, sin embargo, vas fenomenal.',
+  'Cada gota de sudor en el suelo es una excusa menos en el sofá.',
+  'El ventilador es tu mejor aliado y el único que no te juzga. Dale las gracias.',
+  'Estás a salvo de pinchazos, de coches y de la suegra. Aprovecha para ir a por todas.',
+  'Nadie se ha arrepentido jamás de acabar un entreno. De saltarse uno, todos.',
+  'Pedalear sin moverse del sitio: el sueño de todo funcionario. Con la diferencia de que tú sudas.',
 ];
 const pick = <T,>(a: T[], seed: number) => a[Math.abs(Math.floor(seed)) % a.length];
 
@@ -53,9 +70,7 @@ export class Coach {
     else if (step?.kind === 'work' && c.target > 0 && c.power > 0 && c.power < c.target * 0.9) msg = '¡Vamos, que te caes del objetivo! Una pedalada más fuerte y entras.';
     else if (c.hr > 0 && c.hr > 185) msg = 'Pulso muy alto. Si no te encuentras bien, baja un poco: no hay premio por sufrir de más.';
     else {
-      const kind: Kind = this.n % 3 === 1 ? 'joke' : this.n % 3 === 2 ? 'cheer' : 'tip';
-      if (kind === 'joke') msg = this.fresh(JOKES, t); else if (kind === 'tip') msg = this.fresh(TIPS, t);
-      else msg = `Vas por el ${Math.round(frac * 100)} %. Bien de ritmo, ${works.length > 1 ? 'una serie más y a por la siguiente' : 'sigue así'}.`;
+      msg = this.fresh(MSGS, t * 31 + this.n * 7);
     }
     this.n++; this.next = t + 120 + (Math.floor(t * 7) % 60); // cada 2-3 minutos
     return msg;

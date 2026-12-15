@@ -43,7 +43,7 @@ export class World {
   private frames: THREE.CanvasTexture[][] = []; // [inclinacion][fase de pedaleo]
   private lean = 0;
   private botNodes: { group: THREE.Group; sprite: THREE.Sprite; frames: THREE.CanvasTexture[] }[] = [];
-  private fovTarget = 65;
+  private fovTarget = 65; private dodge = 0;
   private itemMeshes: THREE.Mesh[] = [];
   private itemMat: THREE.MeshBasicMaterial | null = null;
   private rain = false;
@@ -289,12 +289,13 @@ export class World {
     this.scenery.update(distance, time);
     const ahead = distance + 1.2;
     const x = vx(distance), y = vy(distance), x2 = vx(ahead), y2 = vy(ahead);
-    this.rider.position.set(x, y, -distance);
+    this.dodge += (this.scenery.dodgeTarget - this.dodge) * 0.12; // esquiva de perros
+    this.rider.position.set(x + this.dodge, y, -distance);
     this.rider.rotation.set(0, Math.atan2(-(x2 - x), 1.2), 0, 'YXZ');
     this.rider.rotateX(Math.atan2(y2 - y, 1.2));
     // sprite: fase de pedaleo e inclinacion segun la curvatura de la carretera
     const curv = vx(distance + 8) - 2 * vx(distance) + vx(distance - 8);
-    this.lean += ((Math.abs(curv) < 0.45 ? 0 : Math.sign(curv)) - this.lean) * 0.15;
+    this.lean += ((Math.abs(this.dodge) > 0.35 ? Math.sign(this.dodge) : Math.abs(curv) < 0.45 ? 0 : Math.sign(curv)) - this.lean) * 0.15;
     this.showFrame(Math.round(this.lean), Math.floor((((crankAngle / (Math.PI * 2)) % 1) + 1) % 1 * 4) % 4);
     this.botNodes.forEach((n, i) => {
       const b = bots[i]; const vis = !!b && b.d > distance - cameraDist - 2 && b.d < distance + AHEAD - 20; n.group.visible = vis; if (!vis) return;

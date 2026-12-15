@@ -118,14 +118,16 @@ export class Scenery {
   private trafficOn = false; private nextSpawn = 20; private lastT = -1; private lastD = 0; private spd = 0;
   /** Aviso cuando algo pasa cerca (para el mensaje en pantalla). */
   onActor: ((k: ActorKind) => void) | null = null;
+  /** Desvio lateral (m) que debe hacer el ciclista para esquivar a un perro que cruza (0 = ninguno). */
+  dodgeTarget = 0;
   setTraffic(on: boolean) { this.trafficOn = on; if (!on) this.clearActors(); this.nextSpawn = 20; this.lastT = -1; }
   private clearActors() { for (const a of this.actors) this.scene.remove(a.mesh); this.actors.length = 0; }
   private spawn(distance: number) {
-    const r = Math.random(), kind: ActorKind = r < 0.3 ? 'dog' : r < 0.55 ? 'convertible' : r < 0.78 ? 'moto' : 'cyclists';
+    const r = Math.random(), kind: ActorKind = r < 0.4 ? 'dog' : r < 0.62 ? 'convertible' : r < 0.82 ? 'moto' : 'cyclists';
     let geo = this.actorGeos.get(kind); if (!geo) { geo = actorGeo(kind); this.actorGeos.set(kind, geo); }
     const mesh = new THREE.Mesh(geo, this.actorMat); mesh.frustumCulled = false; this.scene.add(mesh);
     const v = Math.max(this.spd, 3), side = Math.random() < 0.5 ? -1 : 1;
-    const a: Actor = kind === 'dog' ? { kind, mesh, d: distance + 150, v: 0, lane: side * 6, t: 0, said: false }
+    const a: Actor = kind === 'dog' ? { kind, mesh, d: distance + 160, v: 0, lane: side * 6.5, t: 0, said: false }
       : kind === 'convertible' ? { kind, mesh, d: distance - 80, v: v + 11, lane: 1.9, t: 0, said: false }
       : kind === 'moto' ? { kind, mesh, d: distance - 80, v: v + 14, lane: -1.8, t: 0, said: false }
       : { kind, mesh, d: distance + 120, v: Math.max(2.5, v - 3), lane: side * 1.8, t: 0, said: false }; // pelotón más lento: lo adelantas
@@ -134,20 +136,22 @@ export class Scenery {
   private updateTraffic(distance: number, time: number) {
     const dt = this.lastT < 0 ? 0 : Math.min(0.2, time - this.lastT); this.lastT = time;
     if (dt > 0) this.spd += (Math.max(0, (distance - this.lastD) / dt) - this.spd) * 0.1; this.lastD = distance;
+    this.dodgeTarget = 0;
     if (!this.trafficOn) return;
     this.nextSpawn -= dt;
     if (this.nextSpawn <= 0 && this.actors.length < 3 && this.spd > 2) { this.spawn(distance); this.nextSpawn = 30 + Math.random() * 40; }
     for (let i = this.actors.length - 1; i >= 0; i--) {
       const a = this.actors[i]; a.t += dt; a.d += a.v * dt;
       let lane = a.lane, yawExtra = 0;
-      if (a.kind === 'dog' && a.d - distance < 45) { // el perro cruza la carretera cuando te acercas
-        const k = Math.min(1, (45 - (a.d - distance)) / 18); lane = -a.lane + (a.lane * 2) * (1 - k); yawExtra = k < 1 ? (a.lane > 0 ? Math.PI / 2 : -Math.PI / 2) : 0;
-        if (!a.said && a.d - distance < 30) { a.said = true; this.onActor?.('dog'); }
+      if (a.kind === 'dog' && a.d - distance < 45) { // el perro cruza la carretera justo cuando llegas
+        const gap = a.d - distance, k = Math.min(1, (45 - gap) / 37); lane = -a.lane + a.lane * 2 * (1 - k); yawExtra = k < 1 ? (a.lane > 0 ? Math.PI / 2 : -Math.PI / 2) : 0;
+        if (gap > 6 && gap < 30) this.dodgeTarget = Math.sign(a.lane) * 1.6; // el ciclista se echa hacia el lado de donde venia el perro
       }
+      if (a.kind === 'dog' && !a.said && a.d - distance < 55) { a.said = true; this.onActor?.('dog'); }
       if (a.kind !== 'dog' && !a.said && Math.abs(a.d - distance) < 8) { a.said = true; this.onActor?.(a.kind); }
       const gone = (a.d < distance - 100 && a.t > 3) || a.d > distance + (a.v > this.spd + 5 ? 350 : 450);
       if (gone) { this.scene.remove(a.mesh); this.actors.splice(i, 1); continue; }
-      a.mesh.position.set(vx(a.d) + lane, vy(a.d), -a.d); a.mesh.rotation.set(0, this.yaw(a.d) + yawExtra, 0);
+      a.mesh.position.set(vx(a.d) + lane, vy(a.d), -a.d); a.mesh.rotation.set(0, this.yaw(a.d) + yawExtra, 0); a.mesh.scale.setScalar(a.kind === 'dog' ? 1.7 : 1); if (a.kind === 'dog') a.mesh.position.y += Math.abs(Math.sin(a.t * 14)) * 0.15;
     }
   }
 
