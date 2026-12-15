@@ -43,6 +43,7 @@ export function updateHud(d: HudData) {
   set('h-wkg', (d.power / d.massKg).toFixed(1)); set('h-wkgavg', (d.avgPower / d.massKg).toFixed(1)); set('h-cadavg', String(Math.round(d.avgCad)));
   set('h-gear', `${d.gear}/${d.gearCount}`); set('h-gear-l', d.gearLabel);
   set('h-speed', d.speedKmh.toFixed(1)); set('h-spdavg', d.avgSpeedKmh.toFixed(1));
+  const sa = $('h-spdarr'), dv = d.avgSpeedKmh > 0 ? d.speedKmh - d.avgSpeedKmh : 0, sc = dv > 0.5 ? 'up' : dv < -0.5 ? 'down' : 'eq'; if (sa.className !== sc) sa.className = sc;
   set('h-dist', (d.distanceM / 1000).toFixed(1));
   set('h-gain', String(Math.round(d.gainM)));
   set('h-time', fmtTime(d.elapsed));
