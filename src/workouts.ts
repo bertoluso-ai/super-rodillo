@@ -16,7 +16,7 @@ export const ZONES: Record<ZoneId, { name: string; short: string; lo: number; hi
 export const SERIES_MIN = [3, 4, 5, 6, 7, 8, 10, 12];
 export const TOTAL_MIN = [30, 45, 60, 75, 90, 105, 120];
 export const REST_MIN = [0, 1, 2, 3, 4, 5, 6, 8, 10];
-export const REST_PCT = [0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75];
+export const REST_PCT = [0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75];
 export const defaultSpec: WorkoutSpec = { zone: 'z3', seriesMin: 5, totalMin: 60, pos: 0.5, restMin: 3, restPct: 0.5 };
 
 /** Intensidad (fraccion del FTP) para una posicion dentro de la zona. */
