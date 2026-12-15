@@ -246,3 +246,7 @@ small { font-size: .6rem; }
 
 .mm-run { font-size: .55rem; padding-bottom: .1rem; } .mm-run b { font-weight: normal; font-size: .7rem; color: var(--yellow); }
 .mm-run + .mm-foot { padding-top: .1rem; color: #99a; }
+
+/* km y desnivel del minimapa: mas grandes y separados del nombre de la ruta */
+.mm-run { font-size: .6rem; padding: .45rem .5rem .55rem; align-items: baseline; } .mm-run b { font-size: 1rem; }
+.mm-run + .mm-foot { padding-top: .45rem; border-top: .125rem solid #2a2a40; }
