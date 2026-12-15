@@ -408,7 +408,7 @@ function crossCheckpoints(prev: number, now: number, who: string): number {
 // demo (#teclado): N activa/desactiva el avance rapido de la sesion; , y . cambian la velocidad
 const DEMO_X = [2, 5, 10, 20, 60, 120]; let demoI = 2, demoFF = false;
 window.addEventListener('keydown', (e) => {
-  if (!DEV_KEYS || screen !== 'ride' || e.target instanceof HTMLInputElement) return;
+  if (!DEV_KEYS || e.repeat || screen !== 'ride' || e.target instanceof HTMLInputElement) return; // e.repeat: mantener pulsada la tecla no debe activar y desactivar sin parar
   const k = e.key.toLowerCase();
   if (k === 'n') { demoFF = !demoFF; toast(demoFF ? `AVANCE RAPIDO x${DEMO_X[demoI]}` : 'AVANCE RAPIDO NO', 1500); }
   else if (k === '.' || k === ',') { demoI = Math.max(0, Math.min(DEMO_X.length - 1, demoI + (k === '.' ? 1 : -1))); toast(`AVANCE x${DEMO_X[demoI]}${demoFF ? '' : ' (pulsa N)'}`, 1500); }
