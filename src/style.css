@@ -250,3 +250,8 @@ small { font-size: .6rem; }
 /* km y desnivel del minimapa: mas grandes y separados del nombre de la ruta */
 .mm-run { font-size: .6rem; padding: .45rem .5rem .55rem; align-items: baseline; } .mm-run b { font-size: 1rem; }
 .mm-run + .mm-foot { padding-top: .45rem; border-top: .125rem solid #2a2a40; }
+
+/* el pie del minimapa ahora tiene una linea mas: los paneles de debajo bajan y los km no se parten */
+.mm-run { font-size: .45rem; padding: .35rem .4rem .4rem; white-space: nowrap; justify-content: space-between; gap: .2rem; } .mm-run b { font-size: .8rem; }
+.mm-run span { white-space: nowrap; }
+#h-gearbox { top: 11.8rem; } #turbo { top: 16.2rem; } #itemfx { top: 18.4rem; }
