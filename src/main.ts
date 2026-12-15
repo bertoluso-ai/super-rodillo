@@ -360,8 +360,14 @@ function crossCheckpoints(prev: number, now: number, who: string): number {
   }
   return bonus;
 }
-const keysDown = new Set<string>();
-window.addEventListener('keydown', (e) => keysDown.add(e.key.toLowerCase())); window.addEventListener('keyup', (e) => keysDown.delete(e.key.toLowerCase()));
+// demo (#teclado): N activa/desactiva el avance rapido de la sesion; , y . cambian la velocidad
+const DEMO_X = [2, 5, 10, 20, 60, 120]; let demoI = 2, demoFF = false;
+window.addEventListener('keydown', (e) => {
+  if (!DEV_KEYS || screen !== 'ride' || e.target instanceof HTMLInputElement) return;
+  const k = e.key.toLowerCase();
+  if (k === 'n') { demoFF = !demoFF; toast(demoFF ? `AVANCE RAPIDO x${DEMO_X[demoI]}` : 'AVANCE RAPIDO NO', 1500); }
+  else if (k === '.' || k === ',') { demoI = Math.max(0, Math.min(DEMO_X.length - 1, demoI + (k === '.' ? 1 : -1))); toast(`AVANCE x${DEMO_X[demoI]}${demoFF ? '' : ' (pulsa N)'}`, 1500); }
+});
 function frame(now: number) { requestAnimationFrame(frame); tick(now); }
 function tick(now: number) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
@@ -379,7 +385,7 @@ function tick(now: number) {
   }
 
   if (phase === 'running' && workout) { wTime += dt; hrHist[Math.floor(wTime)] = hrNow; }
-  if (DEV_KEYS && workout && phase === 'running' && keysDown.has('n')) wTime += dt * 59; // demo: N avanza la sesion x60 para ver todo el entreno
+  if (DEV_KEYS && workout && phase === 'running' && demoFF) wTime += dt * (DEMO_X[demoI] - 1); // demo: avance rapido de la sesion
   const st = workout ? stepAt(workout, wTime) : null;
   if (phase === 'running' && workout && !st) finish('¡Entrenamiento completado!');
   else if (phase === 'running' && raceOn && distance >= raceLen) finish('¡Meta!');

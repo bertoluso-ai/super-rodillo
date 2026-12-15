@@ -78,7 +78,7 @@ small { font-size: .6rem; }
 .wrow { padding: .2rem .3rem; margin: .125rem 0; text-align: right; font-size: .55rem; color: #fff; text-shadow: .125rem .125rem 0 #000; opacity: .85; }
 .wrow.cur { background: var(--yellow) !important; color: #101018; text-shadow: none; opacity: 1; font-size: .65rem; padding: .35rem .4rem; } .wrow.done { opacity: .35; }
 #h-top { position: absolute; left: 10.5rem; top: .5rem; width: 19rem; padding: .4rem .5rem; }
-.row4 { display: grid; grid-template-columns: 1fr 1fr 1fr .8fr 1.5fr; text-align: center; } .row4 > div { display: flex; flex-direction: column; align-items: center; gap: .25rem; } .row4 b { font-size: .8rem; font-weight: normal; }
+.row4 { display: grid; grid-template-columns: 1.2fr 1fr .8fr 1.5fr; text-align: center; } .row4 > div { display: flex; flex-direction: column; align-items: center; gap: .25rem; } .row4 b { font-size: .8rem; font-weight: normal; }
 .prog { height: .375rem; background: #333; margin-top: .45rem; border: .125rem solid #000; } .prog i { display: block; height: 100%; width: 0; background: var(--yellow); }
 #w-box { margin-top: .5rem; display: flex; gap: .6rem; background: var(--yellow); color: #101018; padding: .4rem .5rem; } #w-box small { color: #101018; }
 .wb-target { display: flex; flex-direction: column; align-items: center; gap: .2rem; min-width: 5.2rem; } .wb-target b { font-size: 1.5rem; font-weight: normal; line-height: 1; } .wb-target small:last-child { font-size: .45rem; }
@@ -239,3 +239,5 @@ small { font-size: .6rem; }
 .srow > div > div { display: flex; align-items: center; gap: .3rem; }
 .srow b { flex: 1; text-align: center; font-weight: normal; font-size: .65rem; color: var(--yellow); }
 .srow .chip { min-width: 1.9rem; padding: .25rem .3rem; }
+
+.row4 .sub { font-size: .45rem; color: #99a; margin-top: -.05rem; }
