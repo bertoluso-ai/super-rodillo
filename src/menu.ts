@@ -2,7 +2,7 @@
 import { app, saveApp, isRace, type RaceOpts } from './state';
 import { RIDERS, getRider } from './riders';
 import { riderPortrait, riderSprite } from './sprites';
-import { ZONES, SERIES_MIN, TOTAL_MIN, REST_MIN, COOL_PCT, pctAt, stepAt, type ZoneId } from './workouts';
+import { ZONES, SERIES_MIN, TOTAL_MIN, REST_MIN, REST_PCT, pctAt, stepAt, type ZoneId } from './workouts';
 import { activeWorkout, customWorkout, parseWorkoutFile, setCustomWorkout } from './workoutfile';
 import { ZONE_COLORS, zoneOf } from './zones';
 import { catalog, applyRoute, setCustomGpx, routeProfile } from './routes';
@@ -257,14 +257,15 @@ function renderRoutine() {
   box.appendChild(chipRow('', [{ t: 'LIBRE', on: app.mode === 'free', f: mode('free') }, { t: 'ENTRENO', on: app.mode === 'workout', f: mode('workout') }, { t: 'CARRERA', on: app.mode === 'race', f: mode('race') }, { t: 'COPA', on: app.mode === 'cup', f: mode('cup') }, { t: 'ONLINE', on: app.mode === 'online', f: mode('online') }]));
   if (app.mode === 'online') renderOnlinePanel(box);
   if (app.mode === 'workout') {
+    if (!app.restMin) app.restMin = 3; // el descanso automatico se quito del menu
     const cw = customWorkout();
-    box.appendChild(chipRow('ORIGEN', [{ t: 'ZONAS', on: !app.wfile, f: () => { app.wfile = false; } }, { t: cw ? `FICHERO · ${cw.name.toUpperCase().slice(0, 14)}` : 'FICHERO', on: app.wfile && !!cw, f: () => { if (cw) app.wfile = true; else $('file-wo').click(); } }, { t: 'CARGAR…', on: false, f: () => $('file-wo').click() }]));
+    box.appendChild(chipRow('', [{ t: 'ZONAS', on: !app.wfile, f: () => { app.wfile = false; } }, { t: cw ? `FICHERO · ${cw.name.toUpperCase().slice(0, 18)}` : 'FICHERO…', on: app.wfile && !!cw, f: () => { if (cw && !app.wfile) app.wfile = true; else $('file-wo').click(); } }]));
   }
   if (app.mode === 'workout' && !app.wfile) {
     const zrow = chipRow('ZONA', (Object.keys(ZONES) as ZoneId[]).map((z) => ({ t: ZONES[z].short, on: app.zone === z, f: () => { app.zone = z; } }))); // el nivel va en la misma fila
     box.appendChild(chipRow('SERIE', SERIES_MIN.map((m) => ({ t: `${m}'`, on: app.seriesMin === m, f: () => { app.seriesMin = m; } }))));
-    box.appendChild(chipRow('DESC.', REST_MIN.map((m) => ({ t: m ? `${m}'` : 'AUTO', on: app.restMin === m, f: () => { app.restMin = m; } }))));
-    box.appendChild(chipRow('ENFR.', COOL_PCT.map((c) => ({ t: c ? `${Math.round(c * 100)}%` : 'DEGR', on: (app.coolPct ?? 0) === c, f: () => { app.coolPct = c; } }))));
+    box.appendChild(chipRow('DESC.', REST_MIN.filter((m) => m > 0).map((m) => ({ t: `${m}'`, on: app.restMin === m, f: () => { app.restMin = m; } }))));
+    box.appendChild(chipRow('RECUP.', REST_PCT.map((c) => ({ t: `${Math.round(c * 100)}%`, on: (app.restPct || 0.5) === c, f: () => { app.restPct = c; } }))));
     box.appendChild(chipRow('TOTAL', TOTAL_MIN.map((m) => ({ t: m < 60 ? `${m}'` : m % 60 === 0 ? `${m / 60}H` : `${Math.floor(m / 60)}H${m % 60}`, on: app.totalMin === m, f: () => { app.totalMin = m; } }))));
     const step = (d: number) => () => { app.pos = Math.max(0, Math.min(1, Math.round((app.pos + d) * 100) / 100)); };
     const mk = (t: string, f: () => void) => { const b = document.createElement('button'); b.className = 'chip'; b.textContent = t; b.onclick = () => { f(); saveApp(); renderRoutine(); renderInfo(); }; return b; };

@@ -9,5 +9,5 @@ const KEY = 'rodillo.app.v3';
 const defaults: AppState = { ...defaultSpec, mode: 'free', routeId: '', maxGrade: 0.12, world: 1, opts: { ...defaultOpts }, cupId: '', response: 'auto', gears: 'phys', wfile: false };
 export const app: AppState = (() => { try { const s = JSON.parse(localStorage.getItem(KEY) ?? '{}'); return { ...defaults, ...s, opts: { ...defaultOpts, ...(s.opts ?? {}) } }; } catch { return { ...defaults, opts: { ...defaultOpts } }; } })();
 export const saveApp = () => localStorage.setItem(KEY, JSON.stringify(app));
-export const specOf = (): WorkoutSpec => ({ zone: app.zone, seriesMin: app.seriesMin, totalMin: app.totalMin, pos: app.pos, restMin: app.restMin, coolPct: app.coolPct });
+export const specOf = (): WorkoutSpec => ({ zone: app.zone, seriesMin: app.seriesMin, totalMin: app.totalMin, pos: app.pos, restMin: app.restMin, restPct: app.restPct });
 export const isRace = () => app.mode === 'race' || app.mode === 'cup';

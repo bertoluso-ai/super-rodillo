@@ -2,14 +2,14 @@ import { describe, it, expect } from 'vitest';
 import { buildWorkout, defaultSpec } from '../src/workouts';
 import { Coach } from '../src/coach';
 
-describe('enfriamiento ajustable', () => {
-  it('por defecto es degresivo 55 -> 40 %', () => {
-    const w = buildWorkout(defaultSpec), c = w.steps[w.steps.length - 1];
-    expect([c.startPct, c.endPct]).toEqual([0.55, 0.4]);
+describe('descansos ajustables', () => {
+  it('por defecto el descanso es el 50 % del FTP', () => {
+    const w = buildWorkout(defaultSpec), r = w.steps.find((x) => x.kind === 'rest')!;
+    expect([r.startPct, r.endPct]).toEqual([0.5, 0.5]);
   });
-  it('con coolPct es una potencia fija', () => {
-    const w = buildWorkout({ ...defaultSpec, coolPct: 0.62 }), c = w.steps[w.steps.length - 1];
-    expect([c.startPct, c.endPct]).toEqual([0.62, 0.62]);
+  it('con restPct usa esa potencia en todas las recuperaciones', () => {
+    const w = buildWorkout({ ...defaultSpec, restPct: 0.62 });
+    expect(w.steps.filter((x) => x.kind === 'rest').every((r) => r.startPct === 0.62 && r.endPct === 0.62)).toBe(true);
   });
 });
 

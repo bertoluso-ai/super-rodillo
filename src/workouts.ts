@@ -4,7 +4,7 @@ export interface Step { label: string; kind: 'warmup' | 'work' | 'rest' | 'coold
 export interface Workout { id: string; name: string; steps: Step[]; totalS: number; reps: number; pct: number; spec: WorkoutSpec; }
 
 export type ZoneId = 'z2' | 'z3' | 'z4' | 'z5';
-export interface WorkoutSpec { zone: ZoneId; seriesMin: number; totalMin: number; pos: number; /** descanso entre series en min; 0 = automatico */ restMin: number; /** potencia fija del enfriamiento (fraccion del FTP); 0 = degresivo 55 % -> 40 % */ coolPct?: number; }
+export interface WorkoutSpec { zone: ZoneId; seriesMin: number; totalMin: number; pos: number; /** descanso entre series en min; 0 = automatico */ restMin: number; /** potencia de los descansos entre series (fraccion del FTP); 0 = 50 % */ restPct?: number; }
 
 // Limites de cada zona (Coggan) como fraccion del FTP.
 export const ZONES: Record<ZoneId, { name: string; short: string; lo: number; hi: number }> = {
@@ -16,8 +16,8 @@ export const ZONES: Record<ZoneId, { name: string; short: string; lo: number; hi
 export const SERIES_MIN = [3, 4, 5, 6, 7, 8, 10, 12];
 export const TOTAL_MIN = [30, 45, 60, 75, 90, 105, 120];
 export const REST_MIN = [0, 1, 2, 3, 4, 5, 6, 8];
-export const COOL_PCT = [0, 0.5, 0.55, 0.6, 0.65, 0.7];
-export const defaultSpec: WorkoutSpec = { zone: 'z3', seriesMin: 5, totalMin: 60, pos: 0.5, restMin: 0, coolPct: 0 };
+export const REST_PCT = [0.5, 0.55, 0.6, 0.65, 0.7];
+export const defaultSpec: WorkoutSpec = { zone: 'z3', seriesMin: 5, totalMin: 60, pos: 0.5, restMin: 3, restPct: 0.5 };
 
 /** Intensidad (fraccion del FTP) para una posicion dentro de la zona. */
 export const pctAt = (zone: ZoneId, pos: number) => ZONES[zone].lo + (ZONES[zone].hi - ZONES[zone].lo) * Math.max(0, Math.min(1, pos));
@@ -38,11 +38,11 @@ export function buildWorkout(spec: WorkoutSpec): Workout {
   const steps: Step[] = [{ label: 'Calentamiento', kind: 'warmup', durationS: warm, startPct: 0.45, endPct: 0.7 }];
   for (let i = 1; i <= reps; i++) {
     steps.push({ label: `Serie ${i}/${reps}`, kind: 'work', durationS: workS, startPct: pct, endPct: pct });
-    if (i < reps) steps.push({ label: 'Recuperación', kind: 'rest', durationS: restS, startPct: 0.5, endPct: 0.5 });
+    if (i < reps) steps.push({ label: 'Recuperación', kind: 'rest', durationS: restS, startPct: spec.restPct || 0.5, endPct: spec.restPct || 0.5 });
   }
-  steps.push({ label: 'Enfriamiento', kind: 'cooldown', durationS: cool, startPct: spec.coolPct || 0.55, endPct: spec.coolPct || 0.4 });
+  steps.push({ label: 'Enfriamiento', kind: 'cooldown', durationS: cool, startPct: 0.55, endPct: 0.4 });
   const totalS = steps.reduce((s, x) => s + x.durationS, 0);
-  return { id: `${spec.zone}-${spec.seriesMin}-${spec.totalMin}-${spec.pos.toFixed(2)}-${spec.restMin}-${spec.coolPct || 0}`, name: `${ZONES[spec.zone].name} · ${reps}×${spec.seriesMin} min`, steps, totalS, reps, pct, spec };
+  return { id: `${spec.zone}-${spec.seriesMin}-${spec.totalMin}-${spec.pos.toFixed(2)}-${spec.restMin}-${spec.restPct || 0.5}`, name: `${ZONES[spec.zone].name} · ${reps}×${spec.seriesMin} min`, steps, totalS, reps, pct, spec };
 }
 
 /** Estado del entrenamiento en el instante t (s). null si ha terminado. */
