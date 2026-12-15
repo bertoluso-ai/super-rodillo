@@ -193,6 +193,17 @@ function renderLevels() {
     b.onclick = () => { if (l.id === 'custom') $('file-gpx').click(); else pickRoute(l.id); }; box.appendChild(b);
   });
 }
+/** Fila de ajustes con flechas (- valor +), dos por fila: mas aire que una tira de botones. */
+function stepRow(cells: { l: string; list: number[]; get: () => number; set: (v: number) => void; fmt: (v: number) => string }[]) {
+  const row = document.createElement('div'); row.className = 'srow';
+  for (const c of cells) {
+    const cell = document.createElement('div'), lab = document.createElement('i'), val = document.createElement('b'); lab.textContent = c.l;
+    const idx = Math.max(0, c.list.findIndex((v) => Math.abs(v - c.get()) < 1e-6)); val.textContent = c.fmt(c.list[idx]);
+    const mk = (t: string, d: number) => { const b = document.createElement('button'); b.className = 'chip'; b.textContent = t; b.onclick = () => { c.set(c.list[Math.max(0, Math.min(c.list.length - 1, idx + d))]); saveApp(); renderRoutine(); renderInfo(); }; return b; };
+    const ctl = document.createElement('div'); ctl.append(mk('-', -1), val, mk('+', 1)); cell.append(lab, ctl); row.appendChild(cell);
+  }
+  return row;
+}
 function chipRow(label: string, opts: { t: string; on: boolean; f: () => void }[]) {
   const row = document.createElement('div'); row.className = 'crow' + (label ? '' : ' full');
   if (label) { const l = document.createElement('i'); l.textContent = label; row.appendChild(l); }
@@ -263,10 +274,16 @@ function renderRoutine() {
   }
   if (app.mode === 'workout' && !app.wfile) {
     const zrow = chipRow('ZONA', (Object.keys(ZONES) as ZoneId[]).map((z) => ({ t: ZONES[z].short, on: app.zone === z, f: () => { app.zone = z; } }))); // el nivel va en la misma fila
-    box.appendChild(chipRow('SERIE', SERIES_MIN.map((m) => ({ t: `${m}'`, on: app.seriesMin === m, f: () => { app.seriesMin = m; } }))));
-    box.appendChild(chipRow('DESC.', REST_MIN.filter((m) => m > 0).map((m) => ({ t: `${m}'`, on: app.restMin === m, f: () => { app.restMin = m; } }))));
-    box.appendChild(chipRow('RECUP.', REST_PCT.map((c) => ({ t: `${Math.round(c * 100)}%`, on: (app.restPct || 0.5) === c, f: () => { app.restPct = c; } }))));
-    box.appendChild(chipRow('TOTAL', TOTAL_MIN.map((m) => ({ t: m < 60 ? `${m}'` : `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`, on: app.totalMin === m, f: () => { app.totalMin = m; } }))));
+    const fmtTot = (m: number) => (m < 60 ? `${m}'` : `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`);
+    const rests = REST_MIN.filter((m) => m > 0);
+    box.appendChild(stepRow([
+      { l: 'SERIE', list: SERIES_MIN, get: () => app.seriesMin, set: (v) => { app.seriesMin = v; }, fmt: (v) => `${v} MIN` },
+      { l: 'DESCANSO', list: rests, get: () => app.restMin, set: (v) => { app.restMin = v; }, fmt: (v) => `${v} MIN` },
+    ]));
+    box.appendChild(stepRow([
+      { l: 'POTENCIA DESC.', list: REST_PCT, get: () => app.restPct || 0.5, set: (v) => { app.restPct = v; }, fmt: (v) => `${Math.round(v * 100)}%` },
+      { l: 'TOTAL', list: TOTAL_MIN, get: () => app.totalMin, set: (v) => { app.totalMin = v; }, fmt: fmtTot },
+    ]));
     const step = (d: number) => () => { app.pos = Math.max(0, Math.min(1, Math.round((app.pos + d) * 100) / 100)); };
     const mk = (t: string, f: () => void) => { const b = document.createElement('button'); b.className = 'chip'; b.textContent = t; b.onclick = () => { f(); saveApp(); renderRoutine(); renderInfo(); }; return b; };
     const bar = document.createElement('div'); bar.className = 'lvbar'; bar.title = 'nivel dentro de la zona: abajo = limite bajo, arriba = limite alto'; const fill = document.createElement('div'); fill.style.width = `${app.pos * 100}%`; bar.appendChild(fill);
