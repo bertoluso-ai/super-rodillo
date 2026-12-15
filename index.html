@@ -134,12 +134,14 @@
 <section id="h-top" class="panel">
           <div class="row4">
             <div><b id="h-speed">0.0</b><small>KM/H</small></div>
+            <div><b id="h-spdavg">0.0</b><small>KM/H MEDIA</small></div>
             <div><b id="h-dist">0.0</b><small>KM</small></div>
             <div><b id="h-gain">0</b><small>M+</small></div>
             <div><b id="h-time">0:00</b><small>TIEMPO</small></div>
           </div>
           <div class="prog"><i id="h-prog"></i></div>
           <div id="w-box" hidden>
+            <canvas id="wb-chart" width="144" height="40" hidden></canvas>
             <div class="wb-target"><small>PEDALEA A</small><b id="wb-w">0</b><small id="wb-for"></small></div>
             <div class="wb-right"><span id="wb-left">0:00</span><div class="wb-bar"><i id="wb-fill"></i></div><div id="wb-msg"></div></div>
           </div>
@@ -151,6 +153,7 @@
         <div id="itemfx" hidden><canvas id="if-icon" width="16" height="16"></canvas><div class="ifx"><b id="if-name"></b><div class="tbar"><i id="if-fill"></i></div></div></div>
         <div id="roulette" hidden><b id="rl-title">SORTEO</b><canvas id="rl-icon" width="16" height="16"></canvas><span id="rl-text"></span></div>
         <div id="fx" hidden></div>
+        <div id="coach" hidden><canvas id="coach-face" width="16" height="16"></canvas><div id="coach-txt"></div></div>
 <div id="rain" hidden></div>
         <div id="big" hidden></div>
         <div id="banner" hidden></div>

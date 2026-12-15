@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { altitude, getCourse } from './course';
-import { Scenery, townAt, vy, vx, type Mark } from './scenery';
+import { Scenery, townAt, vy, vx, type Mark, type ActorKind } from './scenery';
 import { THEMES, themeFor, type Theme, type TreeKind } from './themes';
 import { riderSprite, SPRITE_W, SPRITE_H } from './sprites';
 import type { RiderDef } from './riders';
@@ -126,6 +126,8 @@ export class World {
     }
     this.itemMeshes = items.map(() => { const m = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.9), this.itemMat!); m.visible = false; this.scene.add(m); return m; });
   }
+  /** Trafico y fauna de la carretera (perros, descapotables, motos, ciclistas). */
+  setTraffic(on: boolean, cb?: (k: ActorKind) => void) { this.scenery.setTraffic(on); this.scenery.onActor = cb ?? null; }
   /** Pancartas de metas volantes y de meta. */
   setMarks(marks: Mark[]) { this.scenery.setMarks(marks); }
   /** Lluvia: cielo y niebla grises y menos luz. */

@@ -2,7 +2,7 @@
 import { app, saveApp, isRace, type RaceOpts } from './state';
 import { RIDERS, getRider } from './riders';
 import { riderPortrait, riderSprite } from './sprites';
-import { ZONES, SERIES_MIN, TOTAL_MIN, REST_MIN, pctAt, stepAt, type ZoneId } from './workouts';
+import { ZONES, SERIES_MIN, TOTAL_MIN, REST_MIN, COOL_PCT, pctAt, stepAt, type ZoneId } from './workouts';
 import { activeWorkout, customWorkout, parseWorkoutFile, setCustomWorkout } from './workoutfile';
 import { ZONE_COLORS, zoneOf } from './zones';
 import { catalog, applyRoute, setCustomGpx, routeProfile } from './routes';
@@ -264,6 +264,7 @@ function renderRoutine() {
     const zrow = chipRow('ZONA', (Object.keys(ZONES) as ZoneId[]).map((z) => ({ t: ZONES[z].short, on: app.zone === z, f: () => { app.zone = z; } }))); // el nivel va en la misma fila
     box.appendChild(chipRow('SERIE', SERIES_MIN.map((m) => ({ t: `${m}'`, on: app.seriesMin === m, f: () => { app.seriesMin = m; } }))));
     box.appendChild(chipRow('DESC.', REST_MIN.map((m) => ({ t: m ? `${m}'` : 'AUTO', on: app.restMin === m, f: () => { app.restMin = m; } }))));
+    box.appendChild(chipRow('ENFRIAR', COOL_PCT.map((c) => ({ t: c ? `${Math.round(c * 100)}%` : 'DEGR', on: (app.coolPct ?? 0) === c, f: () => { app.coolPct = c; } }))));
     box.appendChild(chipRow('TOTAL', TOTAL_MIN.map((m) => ({ t: m < 60 ? `${m}'` : m % 60 === 0 ? `${m / 60}H` : `${Math.floor(m / 60)}H${m % 60}`, on: app.totalMin === m, f: () => { app.totalMin = m; } }))));
     const step = (d: number) => () => { app.pos = Math.max(0, Math.min(1, Math.round((app.pos + d) * 100) / 100)); };
     const mk = (t: string, f: () => void) => { const b = document.createElement('button'); b.className = 'chip'; b.textContent = t; b.onclick = () => { f(); saveApp(); renderRoutine(); renderInfo(); }; return b; };

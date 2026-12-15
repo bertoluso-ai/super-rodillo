@@ -82,6 +82,25 @@ const SHIRTS = [0xe03030, 0xf2d21b, 0x3fa0e8, 0xffffff, 0xf08020, 0x3fb84a, 0xd0
 const SKINS = [0xf0c8a0, 0xd9a47a, 0xa8714a, 0xf5d6b8];
 const CHEV = 16, SIGNS = 3;
 
+// ---- trafico y fauna de la carretera (solo en entrenos): perros que cruzan, descapotables, motos y ciclistas ----
+export type ActorKind = 'dog' | 'convertible' | 'moto' | 'cyclists';
+interface Actor { kind: ActorKind; mesh: THREE.Mesh; d: number; v: number; lane: number; t: number; said: boolean; }
+const wheelsAt = (zf: number, zb: number, x: number, r: number): Part[] => [[0.25, r * 2, r * 2, -x, r, zf, 0x111111], [0.25, r * 2, r * 2, x, r, zf, 0x111111], [0.25, r * 2, r * 2, -x, r, zb, 0x111111], [0.25, r * 2, r * 2, x, r, zb, 0x111111]];
+function actorGeo(k: ActorKind): THREE.BufferGeometry {
+  switch (k) {
+    case 'dog': return boxes([[0.35, 0.4, 0.9, 0, 0.6, 0, 0x8a5a2b], [0.3, 0.3, 0.3, 0, 0.85, -0.55, 0x8a5a2b], [0.12, 0.12, 0.2, 0, 0.78, -0.78, 0x1a1a1a], [0.1, 0.1, 0.35, 0, 0.8, 0.6, 0x5a3a1b],
+      [0.1, 0.4, 0.1, -0.12, 0.2, -0.3, 0x6b4520], [0.1, 0.4, 0.1, 0.12, 0.2, -0.3, 0x6b4520], [0.1, 0.4, 0.1, -0.12, 0.2, 0.3, 0x6b4520], [0.1, 0.4, 0.1, 0.12, 0.2, 0.3, 0x6b4520]]);
+    case 'convertible': return boxes([[1.9, 0.6, 4.4, 0, 0.8, 0, 0xd8262c], [1.7, 0.25, 1.6, 0, 1.2, -1.4, 0xd8262c], [1.7, 0.1, 1.9, 0, 1.15, 0.9, 0x3a1a1a], [1.5, 0.5, 0.1, 0, 1.45, -0.55, 0x9fd8ff],
+      [0.5, 0.45, 0.3, -0.45, 1.45, 0.4, 0xf4f0ff], [0.5, 0.45, 0.3, 0.45, 1.45, 0.4, 0xff80c8], [0.4, 0.4, 0.4, -0.45, 1.9, 0.4, 0xf0c8a0], [0.4, 0.4, 0.4, 0.45, 1.9, 0.4, 0xf0c8a0],
+      [0.46, 0.5, 0.46, -0.45, 1.98, 0.5, 0xffd84a], [0.46, 0.5, 0.46, 0.45, 1.98, 0.5, 0xffd84a], [0.12, 0.4, 0.14, -0.7, 1.55, 0.6, 0xffd84a], [0.12, 0.4, 0.14, 0.7, 1.55, 0.6, 0xffd84a], ...wheelsAt(1.4, -1.4, 0.95, 0.4)]);
+    case 'moto': return boxes([[0.3, 0.5, 1.5, 0, 0.7, 0, 0x222a36], [0.25, 0.9, 0.5, 0, 1.2, 0.2, 0xe08020], [0.35, 0.35, 0.35, 0, 1.8, 0.2, 0xe8e8f0], [0.12, 0.7, 0.12, -0.15, 1.5, -0.35, 0x222a36], [0.1, 0.1, 1.0, 0, 1.05, -0.4, 0x666666], [0.2, 0.8, 0.8, 0, 0.4, -0.75, 0x111111], [0.2, 0.8, 0.8, 0, 0.4, 0.75, 0x111111]]);
+    case 'cyclists': { // pelotón de tres
+      const one = (x: number, z: number, col: number): Part[] => [[0.1, 0.5, 1.5, x, 0.55, z, 0x222222], [0.3, 0.6, 0.35, x, 1.3, z, col], [0.28, 0.28, 0.28, x, 1.8, z - 0.1, 0xf0c8a0], [0.32, 0.12, 0.32, x, 2.0, z - 0.1, 0xffffff], [0.1, 0.75, 0.75, x, 0.4, z - 0.6, 0x111111], [0.1, 0.75, 0.75, x, 0.4, z + 0.6, 0x111111]];
+      return boxes([...one(-0.8, 0, 0x3fa0e8), ...one(0.2, -1.6, 0xf2d21b), ...one(-0.5, 1.8, 0x3fb84a)]);
+    }
+  }
+}
+
 export interface Mark { d: number; label: string; finish?: boolean; }
 
 export class Scenery {
@@ -95,6 +114,43 @@ export class Scenery {
   private tint = new THREE.Color();
 
   private scene: THREE.Scene;
+  private actors: Actor[] = []; private actorGeos = new Map<ActorKind, THREE.BufferGeometry>(); private actorMat = vmat();
+  private trafficOn = false; private nextSpawn = 20; private lastT = -1; private lastD = 0; private spd = 0;
+  /** Aviso cuando algo pasa cerca (para el mensaje en pantalla). */
+  onActor: ((k: ActorKind) => void) | null = null;
+  setTraffic(on: boolean) { this.trafficOn = on; if (!on) this.clearActors(); this.nextSpawn = 20; this.lastT = -1; }
+  private clearActors() { for (const a of this.actors) this.scene.remove(a.mesh); this.actors.length = 0; }
+  private spawn(distance: number) {
+    const r = Math.random(), kind: ActorKind = r < 0.3 ? 'dog' : r < 0.55 ? 'convertible' : r < 0.78 ? 'moto' : 'cyclists';
+    let geo = this.actorGeos.get(kind); if (!geo) { geo = actorGeo(kind); this.actorGeos.set(kind, geo); }
+    const mesh = new THREE.Mesh(geo, this.actorMat); mesh.frustumCulled = false; this.scene.add(mesh);
+    const v = Math.max(this.spd, 3), side = Math.random() < 0.5 ? -1 : 1;
+    const a: Actor = kind === 'dog' ? { kind, mesh, d: distance + 150, v: 0, lane: side * 6, t: 0, said: false }
+      : kind === 'convertible' ? { kind, mesh, d: distance - 80, v: v + 11, lane: 1.9, t: 0, said: false }
+      : kind === 'moto' ? { kind, mesh, d: distance - 80, v: v + 14, lane: -1.8, t: 0, said: false }
+      : { kind, mesh, d: distance + 120, v: Math.max(2.5, v - 3), lane: side * 1.8, t: 0, said: false }; // pelotón más lento: lo adelantas
+    this.actors.push(a);
+  }
+  private updateTraffic(distance: number, time: number) {
+    const dt = this.lastT < 0 ? 0 : Math.min(0.2, time - this.lastT); this.lastT = time;
+    if (dt > 0) this.spd += (Math.max(0, (distance - this.lastD) / dt) - this.spd) * 0.1; this.lastD = distance;
+    if (!this.trafficOn) return;
+    this.nextSpawn -= dt;
+    if (this.nextSpawn <= 0 && this.actors.length < 3 && this.spd > 2) { this.spawn(distance); this.nextSpawn = 30 + Math.random() * 40; }
+    for (let i = this.actors.length - 1; i >= 0; i--) {
+      const a = this.actors[i]; a.t += dt; a.d += a.v * dt;
+      let lane = a.lane, yawExtra = 0;
+      if (a.kind === 'dog' && a.d - distance < 45) { // el perro cruza la carretera cuando te acercas
+        const k = Math.min(1, (45 - (a.d - distance)) / 18); lane = -a.lane + (a.lane * 2) * (1 - k); yawExtra = k < 1 ? (a.lane > 0 ? Math.PI / 2 : -Math.PI / 2) : 0;
+        if (!a.said && a.d - distance < 30) { a.said = true; this.onActor?.('dog'); }
+      }
+      if (a.kind !== 'dog' && !a.said && Math.abs(a.d - distance) < 8) { a.said = true; this.onActor?.(a.kind); }
+      const gone = (a.d < distance - 100 && a.t > 3) || a.d > distance + (a.v > this.spd + 5 ? 350 : 450);
+      if (gone) { this.scene.remove(a.mesh); this.actors.splice(i, 1); continue; }
+      a.mesh.position.set(vx(a.d) + lane, vy(a.d), -a.d); a.mesh.rotation.set(0, this.yaw(a.d) + yawExtra, 0);
+    }
+  }
+
   constructor(scene: THREE.Scene) {
     this.scene = scene;
     const add = <T extends THREE.Object3D>(o: T) => { scene.add(o); return o; };
@@ -163,6 +219,7 @@ export class Scenery {
   }
 
   update(distance: number, time: number) {
+    this.updateTraffic(distance, time);
     const base = distance - 30;
     // ---- publico ----
     const c0 = Math.floor(base / CELL);
@@ -220,7 +277,9 @@ export class Scenery {
     this.boards.forEach((g) => (g.visible = false));
     for (let k = 0; k < 2; k++) for (let kk = b0 + k; kk <= b0 + k; kk++) {
       const g = this.boards[((kk % ADS.length) + ADS.length) % ADS.length], d = kk * 450 + 110 + hash(kk, 40) * 120; if (d < distance - 20 || d > distance + 420) continue;
-      const side = kk % 2 ? 1 : -1; g.visible = true; g.position.set(vx(d) + side * 8.5, vy(d), -d); g.rotation.set(0, this.yaw(d) - side * 0.12, 0);
+      if (townAt(d) || townAt(d - 30) || townAt(d + 30)) continue; // en los pueblos chocarian con las casas
+      // siempre a la derecha: los paneles del HUD tapan el lado izquierdo; algo girados hacia la carretera para leerlos de lejos
+      g.visible = true; g.position.set(vx(d) + 12.5, vy(d), -d); g.rotation.set(0, this.yaw(d) - 0.3, 0);
     }
     // ---- pancartas ----
     this.gantries.forEach((g, i) => {

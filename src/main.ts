@@ -8,6 +8,7 @@ import { stepAt, type Workout } from './workouts';
 import { activeWorkout } from './workoutfile';
 import { elevation, altitude, gradeAt, getCourse, geoAt } from './course';
 import { Drivetrain } from './gears';
+import { Coach, paintCoachFace } from './coach';
 import { ZwiftClick } from './zwiftclick';
 import { HeartRateMonitor } from './hrm';
 import { FtmsTrainer, KeyboardTrainer, type Trainer } from './trainer';
@@ -40,6 +41,8 @@ let screen: 'menu' | 'ride' = 'menu', phase: Phase = 'ready';
 const fit = () => { const u = Math.min(window.innerWidth / 320, window.innerHeight / 240); document.documentElement.style.fontSize = `${u * 8}px`; };
 window.addEventListener('resize', fit); fit();
 let workout: Workout | null = null, wTime = 0;
+const coach = new Coach(), hrHist: number[] = []; let coachHide = 0, demoHr = 70;
+paintCoachFace($('coach-face') as HTMLCanvasElement);
 let effSpeed = 0;
 let bots: Bot[] = [], raceLen = 0, raceOn = false, finalRank = 0;
 let cup: Cup | null = null, cdLeft = 0, goUntil = 0, drafting = 0, rain = false, isRecord = false;
@@ -63,6 +66,7 @@ bind(trainer);
 let toastTimer = 0;
 function toast(text: string, ms = 4000) { const t = $('toast'); t.textContent = text; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = window.setTimeout(() => t.classList.remove('show'), ms); }
 
+const TRAFFIC_MSG = { dog: '¡PERRO EN LA CARRETERA!', convertible: '¡DESCAPOTABLE! DOS RUBIAS TE SILBAN', moto: '¡MOTORISTA ADELANTANDO!', cyclists: '¡UN PELOTÓN! ADELÁNTALOS' } as const;
 let virtGears = false; // true si usas marchas virtuales (Zwift Click o teclado); si no, las marchas son las fisicas de tu rodillo
 function shift(dir: 1 | -1) {
   const before = drive.gear; drive.shift(dir); if (drive.gear !== before) virtGears = true;
@@ -103,7 +107,7 @@ window.addEventListener('keydown', (e) => {
 
 // ---------------- sesion ----------------
 function resetSession() {
-  recorder.clear(); resetHud();
+  recorder.clear(); resetHud(); coach.reset(); hrHist.length = 0; $('coach').hidden = true;
   speed = distance = elapsed = wTime = gain = energyJ = 0; smoothCad = 0; phase = 'ready';
   trainer.setTargetPower(null); turbo.reset(); world.setBoost(false); raffle = null; myFx.id = null; myFx.left = 0; updateRoulette(null); updateItemFx(null, 0);
   myBonus = 0; telem.length = 1; lastTel = 0; shots.length = 0; halfShot = false; pendingShot = false; cdLeft = 0; drafting = 0; isRecord = false; ghostRec = [0]; effSpeed = 0; bigText('');
@@ -142,6 +146,7 @@ function startRide(cdSec = 3) {
   if (!workout && isFinite(len) && o.ghost && !online()) ghost = loadGhost(app.routeId);
   const defs = bots.map((b) => b.def); if (ghost) defs.push(getRider(rider.rider));
   world.setBots(defs, ghost ? defs.length - 1 : -1); world.setItems(items); world.setMarks([...checkpoints.map((c) => ({ d: c.d, label: c.label })), ...(isFinite(len) && !workout ? [{ d: raceOn ? raceLen : len, label: 'META', finish: true }] : [])]); world.setRain(rain); $('rain').hidden = !rain;
+  world.setTraffic(!!workout, (k) => toast(TRAFFIC_MSG[k], 2800));
   if (raceOn) { phase = 'countdown'; cdLeft = cdSec; sfx('beep'); if (checkpoints.length) toast('HOY: ' + checkpoints.map((c) => `${c.kind === 'kom' ? 'MONTAÑA' : 'META VOLANTE'} KM ${(c.d / 1000).toFixed(1)}`).join(' · ') + ` · BONIF. ${BONUS_S.join('/')} S`, 7000); }
   $('summary').hidden = true; $('b-pause').textContent = 'PAUSA';
 }
@@ -153,7 +158,7 @@ async function startCup(): Promise<boolean> {
 let labPrev: { routeId: string; mode: typeof app.mode } | null = null;
 function toMenu() {
   net.m?.close(); net.m = null; if (labPrev) { app.routeId = labPrev.routeId; app.mode = labPrev.mode; labPrev = null; }
-  void keepAwake(false); trainer.setTargetPower(null); screen = 'menu'; $('summary').hidden = true; bigText(''); updateFx([]); $('rain').hidden = true; world.setRain(false); music('menu'); showScreen('select');
+  void keepAwake(false); world.setTraffic(false); trainer.setTargetPower(null); screen = 'menu'; $('summary').hidden = true; bigText(''); updateFx([]); $('rain').hidden = true; world.setRain(false); music('menu'); showScreen('select');
 }
 function togglePause() {
   if (online() || phase === 'countdown' || phase === 'done') return; // en una carrera en vivo no se puede pausar
@@ -355,13 +360,16 @@ function crossCheckpoints(prev: number, now: number, who: string): number {
   }
   return bonus;
 }
+const keysDown = new Set<string>();
+window.addEventListener('keydown', (e) => keysDown.add(e.key.toLowerCase())); window.addEventListener('keyup', (e) => keysDown.delete(e.key.toLowerCase()));
 function frame(now: number) { requestAnimationFrame(frame); tick(now); }
 function tick(now: number) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   if (screen === 'menu') return;
 
   const course = getCourse(), o = app.opts;
-  const hrNow = hrm && performance.now() - hrAt < 5000 ? hr : 0; // sin datos en 5 s = sin señal
+  let hrNow = hrm && performance.now() - hrAt < 5000 ? hr : 0; // sin datos en 5 s = sin señal
+  if (DEV_KEYS && !hrm) { demoHr += ((70 + power * 0.55) - demoHr) * Math.min(1, dt * 0.08); hrNow = Math.round(demoHr); } // demo (#teclado): pulso simulado
   smoothGrade += (gradeAt(distance) - smoothGrade) * Math.min(1, dt * 2);
   if (phase === 'ready' && (power > 3 || cadence > 3)) { phase = 'running'; smoothCad = cadence; } // sin filtro desde cero: responde ya
   if (phase === 'countdown') { // semaforo de salida: 3, 2, 1, ¡YA!
@@ -370,7 +378,8 @@ function tick(now: number) {
     if (n <= 0) { phase = 'running'; smoothCad = cadence; sfx('go'); goUntil = performance.now() + 900; }
   }
 
-  if (phase === 'running' && workout) wTime += dt;
+  if (phase === 'running' && workout) { wTime += dt; hrHist[Math.floor(wTime)] = hrNow; }
+  if (DEV_KEYS && workout && phase === 'running' && keysDown.has('n')) wTime += dt * 59; // demo: N avanza la sesion x60 para ver todo el entreno
   const st = workout ? stepAt(workout, wTime) : null;
   if (phase === 'running' && workout && !st) finish('¡Entrenamiento completado!');
   else if (phase === 'running' && raceOn && distance >= raceLen) finish('¡Meta!');
@@ -461,13 +470,18 @@ function tick(now: number) {
 
   const n = recorder.samples.length;
   let hrSum = 0, hrN = 0, cadSum = 0; for (const x of recorder.samples) { cadSum += x.cadenceRpm; if (x.hr > 0) { hrSum += x.hr; hrN++; } }
-  const wh: WorkoutHud | null = workout && st ? { workout, index: st.index, inStep: st.inStep, target: st.pct * rider.ftp } : null;
+  const wh: WorkoutHud | null = workout && st ? { workout, index: st.index, inStep: st.inStep, target: st.pct * rider.ftp, wTime, hrHist } : null;
   updateHud({
-    power, cadence, hr: hrNow, speedKmh: effSpeed * 3.6, distanceM: distance, gainM: gain, elapsed, grade: smoothGrade,
+    power, cadence, hr: hrNow, speedKmh: effSpeed * 3.6, avgSpeedKmh: elapsed > 5 ? (distance / elapsed) * 3.6 : 0, distanceM: distance, gainM: gain, elapsed, grade: smoothGrade,
     avgHr: hrN ? hrSum / hrN : 0, avgCad: n ? cadSum / n : 0, energyKj: energyJ / 1000, avgPower: n ? recorder.samples.reduce((a, x) => a + x.powerW, 0) / n : 0, ftp: rider.ftp, massKg: rider.massKg,
     gear: drive.gear, gearCount: drive.count, gearLabel: drive.label,
     progress: workout ? wTime / workout.totalS : isFinite(course.length) ? distance / course.length : null, workout: wh,
   });
+  if (phase === 'running' && workout && st) {
+    const m = coach.update({ workout, wTime, index: st.index, cadence, power, target: st.pct * rider.ftp, hr: hrNow, ftp: rider.ftp });
+    if (m) { $('coach-txt').textContent = m; $('coach').hidden = false; coachHide = now + 11000; sfx('click'); }
+  }
+  if (!$('coach').hidden && now > coachHide) $('coach').hidden = true;
   const cpb = $('cpbar'), nextCp = raceOn && phase === 'running' ? checkpoints.find((c) => c.d > distance && c.d - distance < 1500) : undefined;
   cpb.hidden = !nextCp; if (nextCp) { const r = nextCp.d - distance; cpb.className = (nextCp.kind === 'kom' ? 'kom ' : '') + (r < 250 ? 'flash' : ''); cpb.textContent = `${nextCp.label} · ${r >= 1000 ? (r / 1000).toFixed(1) + ' KM' : Math.round(r / 10) * 10 + ' M'} · -${BONUS_S.join('/')} S`; }
   const banner = $('banner');
