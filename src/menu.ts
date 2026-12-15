@@ -69,7 +69,8 @@ function drawTitleBg() {
   for (const [id, cv] of [['merckx', 'logo-l'], ['pogacar', 'logo-r']] as const) { const t = $(cv) as HTMLCanvasElement, tg = t.getContext('2d')!; tg.clearRect(0, 0, 32, 32); tg.drawImage(riderPortrait(getRider(id)), 0, 0); }
 }
 
-interface TItem { lab: string; st?: () => Status; run: () => void | Promise<void>; go?: boolean; half?: boolean; grp?: 'c' | 's' | 'n'; gap?: boolean; hidden?: () => boolean; }
+type Icon = 'bolt' | 'gear' | 'cup';
+interface TItem { sec?: { name: string; icon: Icon }; lab: string; st?: () => Status; run: () => void | Promise<void>; go?: boolean; half?: boolean; grp?: 'c' | 's' | 'n'; gap?: boolean; hidden?: () => boolean; }
 let items: TItem[] = [];
 function buildItems(): TItem[] {
   const conn = (fn: () => Promise<string>) => async () => {
@@ -78,23 +79,36 @@ function buildItems(): TItem[] {
     renderTitle();
   };
   return [
-    { lab: 'RODILLO', grp: 'c', st: () => H.trainerStatus(), run: conn(() => H.connectTrainer()) },
+    { sec: { name: 'CONEXIONES', icon: 'bolt' }, lab: 'RODILLO', grp: 'c', st: () => H.trainerStatus(), run: conn(() => H.connectTrainer()) },
     { lab: 'PULSOMETRO', grp: 'c', st: () => H.hrmStatus(), run: conn(() => H.connectHrm()) },
     { lab: 'MANDO ZWIFT', grp: 'c', st: () => H.clickStatus(), run: conn(() => H.connectClick()) },
-    { lab: 'RESPUESTA', half: true, grp: 's', gap: true, st: () => ({ text: RESPONSES[app.response].label, ok: true }), run: () => { app.response = RESPONSE_ORDER[(RESPONSE_ORDER.indexOf(app.response) + 1) % RESPONSE_ORDER.length]; saveApp(); $('tmsg').textContent = `RESPUESTA ${RESPONSES[app.response].label}: ${RESPONSES[app.response].desc}`.toUpperCase(); renderTitle(); } },
-    { lab: 'MUSICA', half: true, grp: 's', gap: true, st: () => ({ text: getSong() < 0 ? 'NO' : MENU_SONGS[getSong()].name, ok: getSong() >= 0 }), run: () => { const n = getSong() + 1; setSong(n >= MENU_SONGS.length ? -1 : n); renderTitle(); } },
+    { sec: { name: 'AJUSTES DEL RODILLO', icon: 'gear' }, lab: 'RESPUESTA', half: true, grp: 's', st: () => ({ text: RESPONSES[app.response].label, ok: true }), run: () => { app.response = RESPONSE_ORDER[(RESPONSE_ORDER.indexOf(app.response) + 1) % RESPONSE_ORDER.length]; saveApp(); $('tmsg').textContent = `RESPUESTA ${RESPONSES[app.response].label}: ${RESPONSES[app.response].desc}`.toUpperCase(); renderTitle(); } },
     { lab: 'MARCHAS', half: true, grp: 's', st: () => ({ text: app.gears === 'virt' ? 'VIRTUALES' : 'FISICAS', ok: true }), run: () => { app.gears = app.gears === 'virt' ? 'phys' : 'virt'; saveApp(); $('tmsg').textContent = (app.gears === 'virt' ? 'VIRTUALES: CAMBIAS DE MARCHA CON EL TECLADO (+ / -) O EL ZWIFT CLICK. LA MARCHA FISICA DEL RODILLO SE IGNORA' : 'FISICAS: CAMBIAS DE PINON Y PLATO EN TU RODILLO (SI TIENES CLICK CONECTADO, SE USAN LAS VIRTUALES)'); renderTitle(); } },
     { lab: 'LAB RODILLO', half: true, grp: 's', hidden: () => !location.hash.includes('lab'), run: () => { if (H.trainerReady()) H.startLab(); else $('tmsg').textContent = noTrainerMsg(); } },
-    { lab: 'MI ZONA', half: true, grp: 'n', run: () => showScreen('zone') },
+    { sec: { name: 'MI PROGRESO', icon: 'cup' }, lab: 'MI ZONA', half: true, grp: 'n', run: () => showScreen('zone') },
     { lab: 'CLASIFICACION', half: true, grp: 'n', run: () => showScreen('rank') },
     { lab: 'SIGUIENTE', go: true, gap: true, run: () => { if (H.trainerReady()) showScreen('select'); else $('tmsg').textContent = noTrainerMsg(); } },
   ];
 }
+const ICONS: Record<Icon | 'note', { px: string[]; color: string }> = {
+  bolt: { color: '#ffd23a', px: ['....###.', '...###..', '..###...', '.######.', '....##..', '...##...', '..#.....', '........'] },
+  gear: { color: '#ff58d8', px: ['...##...', '.######.', '.##..##.', '###..###', '###..###', '.##..##.', '.######.', '...##...'] },
+  cup: { color: '#f2b81b', px: ['########', '#.####.#', '#.####.#', '.######.', '..####..', '...##...', '...##...', '..####..'] },
+  note: { color: '#7fe0ff', px: ['...####.', '...#..#.', '...#..#.', '...#..##', '.###..##', '####....', '.##.....', '........'] },
+};
+function pixelIcon(k: Icon | 'note'): HTMLCanvasElement {
+  const c = document.createElement('canvas'); c.width = c.height = 8; const g = c.getContext('2d')!, ic = ICONS[k]; g.fillStyle = ic.color;
+  ic.px.forEach((row, y) => [...row].forEach((ch, x) => { if (ch === '#') g.fillRect(x, y, 1, 1); })); return c;
+}
+function renderMusic() { const b = $('t-music'); b.replaceChildren(pixelIcon('note')); const t = document.createElement('span'); t.textContent = getSong() < 0 ? 'NO' : MENU_SONGS[getSong()].name; b.appendChild(t); }
+function cycleMusic() { const n = getSong() + 1; setSong(n >= MENU_SONGS.length ? -1 : n); renderMusic(); }
 function renderTitle() {
+  renderMusic();
   const box = $('titems'); box.replaceChildren();
   const vis = items.filter((i) => !i.hidden?.());
   tIndex = Math.min(tIndex, vis.length - 1);
   vis.forEach((it, i) => {
+    if (it.sec) { const h = document.createElement('div'); h.className = 'tsec'; h.appendChild(pixelIcon(it.sec.icon)); const t = document.createElement('span'); t.textContent = it.sec.name; h.appendChild(t); box.appendChild(h); }
     const row = document.createElement('div'); row.className = 'ti' + (i === tIndex ? ' sel' : '') + (it.go ? ' go' : '') + (it.half ? ' half' : '') + (it.grp ? ` g-${it.grp}` : '') + (it.gap ? ' gap' : '');
     const st = it.st?.(); row.innerHTML = `<span class="lab">${it.lab}</span>` + (st ? `<span class="st ${st.ok ? 'ok' : ''}">${st.text}</span>` : '');
     row.onmouseenter = () => { if (tIndex !== i) { tIndex = i; box.querySelectorAll('.ti').forEach((e, k) => e.classList.toggle('sel', k === i)); } };
@@ -419,7 +433,7 @@ function renderInfo() {
 
 // =================== ARRANQUE ===================
 export async function initMenu(hooks: MenuHooks) {
-  H = hooks; items = buildItems(); drawTitleBg();
+  H = hooks; items = buildItems(); $('t-music').onclick = cycleMusic; drawTitleBg();
   if (!catalog.some((r) => r.file === app.routeId) && catalog.length) app.routeId = catalog[0].file; // sin bucle de prueba ni GPX propio
   app.world = worldOfRoute(app.routeId);
   $('cups-close').onclick = () => { $('cups').hidden = true; saveApp(); renderRoutine(); renderInfo(); };
@@ -450,6 +464,7 @@ export async function initMenu(hooks: MenuHooks) {
     if (!$('cups').hidden) { if (e.key === 'Escape' || e.key === 'Enter') { $('cups-close').click(); e.preventDefault(); } return; }
     if (!$('opts').hidden) { if (e.key === 'Escape' || e.key === 'Enter') { $('opts').hidden = true; renderInfo(); e.preventDefault(); } return; }
     if (screen === 'title' && document.body.className === 'title') {
+      if (e.key === 'm' || e.key === 'M') { cycleMusic(); return; }
       const vis = items.filter((i) => !i.hidden?.());
       if (e.key === 'ArrowDown') tIndex = (tIndex + 1) % vis.length; else if (e.key === 'ArrowUp') tIndex = (tIndex + vis.length - 1) % vis.length;
       else if (e.key === 'Enter' || e.key === ' ') { vis[tIndex]?.run(); e.preventDefault(); return; } else return;

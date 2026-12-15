@@ -255,3 +255,11 @@ small { font-size: .6rem; }
 .mm-run { font-size: .45rem; padding: .35rem .4rem .4rem; white-space: nowrap; justify-content: space-between; gap: .2rem; } .mm-run b { font-size: .8rem; }
 .mm-run span { white-space: nowrap; }
 #h-gearbox { top: 11.8rem; } #turbo { top: 16.2rem; } #itemfx { top: 18.4rem; }
+
+/* portada en secciones con icono */
+.tsec { grid-column: span 2; display: flex; align-items: center; gap: .4rem; font-size: .5rem; color: #99a; margin: .5rem 0 .15rem; padding-bottom: .2rem; border-bottom: .125rem solid #1c2238; }
+.tsec:first-child { margin-top: 0; } .tsec canvas { width: 1rem; height: 1rem; image-rendering: pixelated; }
+#t-music { position: absolute; right: 1rem; top: 28.4rem; display: flex; align-items: center; gap: .4rem; background: #000; border: .125rem solid #888; padding: .3rem .5rem; font-size: .5rem; color: #fff; } #t-music canvas { width: 1rem; height: 1rem; image-rendering: pixelated; }
+#t-music:hover { border-color: #fff; }
+#tmenu { top: 10.2rem; } #tmsg { top: 26.3rem; }
+.ti.go { margin-top: .6rem; }
