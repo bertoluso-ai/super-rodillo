@@ -268,3 +268,7 @@ small { font-size: .6rem; }
 .mm-run { display: flex; justify-content: space-around; align-items: flex-start; padding: .6rem .3rem .65rem; font-size: .5rem; }
 .mm-run span { display: flex; flex-direction: column; align-items: center; gap: .35rem; } .mm-run b { font-size: 1.25rem; line-height: 1; } .mm-run small { font-size: .5rem; color: #99a; }
 #h-gearbox { top: 11.7rem; height: 5.2rem; justify-content: center; } #turbo { top: 17.2rem; } #itemfx { top: 19.6rem; }
+
+/* separacion entre el minimapa y el desarrollo (igual que entre los paneles de la izquierda) */
+.mm-run { padding: .5rem .3rem .5rem; }
+#h-gearbox { top: 12rem; height: 4.9rem; } #turbo { top: 17.4rem; } #itemfx { top: 19.9rem; }
