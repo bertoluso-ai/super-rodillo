@@ -388,8 +388,8 @@ function renderInfo() {
   drawProfile();
   const ftp = H.profile.ftp; let work = 'RODADA LIBRE: PEDALEA A TU RITMO';
   if (app.mode === 'workout') {
-    const w = activeWorkout(), z = ZONES[app.zone];
-    work = app.wfile && customWorkout() ? `${w.name.toUpperCase()}\nFICHERO · ${w.steps.length} PASOS · ${fmtTime(w.totalS)}` : `${w.name.toUpperCase()}\n${Math.round(pctAt(app.zone, app.pos) * ftp)} W (${Math.round(z.lo * ftp)}-${Math.round(z.hi * ftp)}) · ${fmtTime(w.totalS)}`;
+    const w = activeWorkout();
+    work = app.wfile && customWorkout() ? `${w.name.toUpperCase()}\nFICHERO · ${w.steps.length} PASOS · ${fmtTime(w.totalS)}` : `${w.name.toUpperCase()} · ${Math.round(pctAt(app.zone, app.pos) * ftp)} W`;
   } else if (app.mode === 'cup') {
     const c = getCup(app.cupId);
     work = c ? (cupDone(c) ? `COPA ${c.km} KM COMPLETADA` : `COPA ${c.km} KM · CARRERA ${c.results.length + 1}/4: ${CUP_WORLDS[c.results.length]}\nRIVALES ~${c.rivalPct}% DE TU FTP`) : 'COPA: 4 CARRERAS, UNA POR MUNDO\nCREA UNA O ELIGE UNA EMPEZADA';
